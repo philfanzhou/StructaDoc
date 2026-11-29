@@ -332,19 +332,6 @@ public sealed class ParseExportServiceTemporaryPathTests
 
     private sealed class UnusedDocumentReadService : IDocumentReadService
     {
-        public Task<DocumentPage> ListAsync(
-            int limit,
-            DocumentCursor? cursor = null,
-            CancellationToken cancellationToken = default) => throw new NotSupportedException();
-
-        public Task<DocumentRecord?> GetAsync(
-            Guid id,
-            CancellationToken cancellationToken = default) => throw new NotSupportedException();
-
-        public Task<DocumentContent?> OpenContentAsync(
-            Guid id,
-            CancellationToken cancellationToken = default) => throw new NotSupportedException();
-
         public Task<DocumentPage> ListAccessibleAsync(
             int limit,
             ResourceAccessContext access,
