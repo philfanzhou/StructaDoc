@@ -1147,17 +1147,17 @@ internal static class ParseRunLeaseContract
             dbContext,
             new UnusedFileStorage(),
             NullLogger<EfCoreDocumentReadService>.Instance);
-        var firstPage = await service.ListAsync(limit: 2);
+        var firstPage = await service.ListAccessibleAsync(limit: 2, ResourceAccessContext.System);
         Assert.Equal(2, firstPage.Items.Count);
         Assert.NotNull(firstPage.NextCursor);
 
-        var secondPage = await service.ListAsync(limit: 2, firstPage.NextCursor);
+        var secondPage = await service.ListAccessibleAsync(limit: 2, ResourceAccessContext.System, firstPage.NextCursor);
         Assert.Equal(2, secondPage.Items.Count);
         Assert.Null(secondPage.NextCursor);
         Assert.Equal(
             4,
             firstPage.Items.Concat(secondPage.Items).Select(item => item.Id).Distinct().Count());
-        Assert.NotNull(await service.GetAsync(firstPage.Items[0].Id));
+        Assert.NotNull(await service.GetAccessibleAsync(firstPage.Items[0].Id, ResourceAccessContext.System));
     }
 
     private static async Task ExerciseApiClientAdministrationAsync(

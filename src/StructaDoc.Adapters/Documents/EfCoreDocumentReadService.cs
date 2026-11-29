@@ -14,18 +14,6 @@ public sealed class EfCoreDocumentReadService(
     IFileStorage fileStorage,
     ILogger<EfCoreDocumentReadService> logger) : IDocumentReadService
 {
-    public async Task<DocumentPage> ListAsync(
-        int limit,
-        DocumentCursor? cursor = null,
-        CancellationToken cancellationToken = default)
-    {
-        return await ListAccessibleAsync(
-            limit,
-            ResourceAccessContext.System,
-            cursor,
-            cancellationToken: cancellationToken);
-    }
-
     public async Task<DocumentPage> ListAccessibleAsync(
         int limit,
         ResourceAccessContext access,
@@ -107,13 +95,6 @@ public sealed class EfCoreDocumentReadService(
         return new DocumentPage(documents, nextCursor);
     }
 
-    public Task<DocumentRecord?> GetAsync(
-        Guid id,
-        CancellationToken cancellationToken = default)
-    {
-        return GetAccessibleAsync(id, ResourceAccessContext.System, cancellationToken);
-    }
-
     public Task<DocumentRecord?> GetAccessibleAsync(
         Guid id,
         ResourceAccessContext access,
@@ -146,13 +127,6 @@ public sealed class EfCoreDocumentReadService(
                     && document.OwnerIssuer == owner.Issuer
                     && document.OwnerSubject == owner.Subject))
             .SingleOrDefaultAsync(cancellationToken);
-    }
-
-    public async Task<DocumentContent?> OpenContentAsync(
-        Guid id,
-        CancellationToken cancellationToken = default)
-    {
-        return await OpenAccessibleContentAsync(id, ResourceAccessContext.System, cancellationToken);
     }
 
     public async Task<DocumentContent?> OpenAccessibleContentAsync(
