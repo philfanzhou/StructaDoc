@@ -267,7 +267,8 @@ internal sealed record ImageInspection(
         }
 
         var ifdOffset = ReadInt32(tiff.Slice(4, 4));
-        if (ifdOffset < 8 || ifdOffset + 2 > tiff.Length)
+        // Written as a subtraction so a corrupt offset near int.MaxValue cannot wrap around.
+        if (ifdOffset < 8 || ifdOffset > tiff.Length - 2)
         {
             return null;
         }
