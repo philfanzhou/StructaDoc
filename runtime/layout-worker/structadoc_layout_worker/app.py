@@ -178,9 +178,9 @@ def create_app(config: WorkerConfig, engine: LayoutEngine) -> FastAPI:
 
         try:
             # Decode before entering the queue: a malformed image must fail
-            # fast without occupying an inference slot. Decoding runs off the
-            # event loop so other requests, including the readiness probe, are served.
-            await asyncio.to_thread(decode_image, image_bytes, media_type_value)
+            # fast without occupying an inference slot. Keep preflight serial so
+            # concurrent requests cannot expand images outside the inference limit.
+            decode_image(image_bytes, media_type_value).close()
         except InvalidImageError as error:
             logger.info("rejected an undecodable image: %s", error)
             return _error(422, ERROR_REQUEST_INVALID)
