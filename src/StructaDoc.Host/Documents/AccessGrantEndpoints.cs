@@ -80,7 +80,7 @@ public static class AccessGrantEndpoints
         TimeProvider clock,
         CancellationToken cancellationToken)
     {
-        var antiforgeryFailure = await ValidateAntiforgeryAsync(context, antiforgery);
+        var antiforgeryFailure = await AntiforgeryGuard.ValidateInteractiveRequestAsync(context, antiforgery);
         if (antiforgeryFailure is not null) return antiforgeryFailure;
         if (!PrincipalIdentity.IsValid(request.Issuer, request.Subject))
         {
@@ -119,27 +119,13 @@ public static class AccessGrantEndpoints
         IDocumentAuthorizationService service,
         CancellationToken cancellationToken)
     {
-        var antiforgeryFailure = await ValidateAntiforgeryAsync(context, antiforgery);
+        var antiforgeryFailure = await AntiforgeryGuard.ValidateInteractiveRequestAsync(context, antiforgery);
         if (antiforgeryFailure is not null) return antiforgeryFailure;
         return await service.RevokeGrantAsync(
             documentId,
             ResourceAccessContextFactory.Create(context.User),
             grantId,
             cancellationToken) ? Results.NoContent() : NotFound(documentId);
-    }
-
-    private static async Task<IResult?> ValidateAntiforgeryAsync(HttpContext context, IAntiforgery antiforgery)
-    {
-        if (context.User.HasClaim(StructaDocClaimTypes.SubjectType, SubjectTypes.ApiClient)) return null;
-        try
-        {
-            await antiforgery.ValidateRequestAsync(context);
-            return null;
-        }
-        catch (AntiforgeryValidationException)
-        {
-            return Results.Problem(statusCode: 400, title: "Antiforgery validation failed");
-        }
     }
 
     private static DocumentAccessGrantResponse ToResponse(DocumentAccessGrant grant) => new(

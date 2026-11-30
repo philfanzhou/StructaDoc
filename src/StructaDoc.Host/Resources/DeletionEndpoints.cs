@@ -37,7 +37,7 @@ public static class DeletionEndpoints
         TimeProvider clock,
         CancellationToken cancellationToken)
     {
-        var invalid = await ValidateAsync(context, antiforgery);
+        var invalid = await AntiforgeryGuard.ValidateInteractiveRequestAsync(context, antiforgery);
         if (invalid is not null)
             return invalid;
         return ToResult(
@@ -56,7 +56,7 @@ public static class DeletionEndpoints
         TimeProvider clock,
         CancellationToken cancellationToken)
     {
-        var invalid = await ValidateAsync(context, antiforgery);
+        var invalid = await AntiforgeryGuard.ValidateInteractiveRequestAsync(context, antiforgery);
         if (invalid is not null)
             return invalid;
         return ToResult(
@@ -85,18 +85,4 @@ public static class DeletionEndpoints
     // from the API description, which leaves the caller the job of guessing what to poll.
     private static IResult Accepted(ResourceDeletionResult result) => Results.Accepted(
         value: new ResourceDeletionResponse(result.CleanupJobId, "deletion-pending"));
-
-    private static async Task<IResult?> ValidateAsync(HttpContext context, IAntiforgery antiforgery)
-    {
-        if (context.User.HasClaim(StructaDocClaimTypes.SubjectType, SubjectTypes.ApiClient)) return null;
-        try
-        {
-            await antiforgery.ValidateRequestAsync(context);
-            return null;
-        }
-        catch (AntiforgeryValidationException)
-        {
-            return Results.Problem(statusCode: 400, title: "Antiforgery validation failed");
-        }
-    }
 }
