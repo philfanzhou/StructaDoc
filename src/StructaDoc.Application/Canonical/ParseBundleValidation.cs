@@ -80,7 +80,6 @@ public static class ParseBundleValidator
         var providerMetadata = ValidateJsonObject(
             bundle.ProviderMetadataJson,
             MaxMetadataBytes,
-            rejectSensitiveData: true,
             "provider-metadata");
         if (!providerMetadata.IsValid)
         {
@@ -123,8 +122,7 @@ public static class ParseBundleValidator
             var sourceLocator = ValidateOptionalJsonObject(
                 page.SourceLocatorJson,
                 MaxSourceLocatorBytes,
-                rejectSensitiveData: true,
-                "page-source-locator");
+                    "page-source-locator");
             if (!sourceLocator.IsValid)
             {
                 return sourceLocator;
@@ -194,8 +192,7 @@ public static class ParseBundleValidator
             var metadata = ValidateOptionalJsonObject(
                 artifact.MetadataJson,
                 MaxMetadataBytes,
-                rejectSensitiveData: true,
-                "artifact-metadata");
+                    "artifact-metadata");
             if (!metadata.IsValid)
             {
                 return metadata;
@@ -275,8 +272,7 @@ public static class ParseBundleValidator
             var sourceLocator = ValidateOptionalJsonObject(
                 block.SourceLocatorJson,
                 MaxSourceLocatorBytes,
-                rejectSensitiveData: true,
-                "block-source-locator");
+                    "block-source-locator");
             if (!sourceLocator.IsValid)
             {
                 return sourceLocator;
@@ -285,8 +281,7 @@ public static class ParseBundleValidator
             var providerData = ValidateOptionalJsonObject(
                 block.ProviderDataJson,
                 MaxProviderDataBytes,
-                rejectSensitiveData: true,
-                "block-provider-data");
+                    "block-provider-data");
             if (!providerData.IsValid)
             {
                 return providerData;
@@ -544,15 +539,13 @@ public static class ParseBundleValidator
     private static ParseBundleValidationResult ValidateOptionalJsonObject(
         string? value,
         int maxBytes,
-        bool rejectSensitiveData,
         string fieldName) => value is null
             ? ParseBundleValidationResult.Valid
-            : ValidateJsonObject(value, maxBytes, rejectSensitiveData, fieldName);
+            : ValidateJsonObject(value, maxBytes, fieldName);
 
     private static ParseBundleValidationResult ValidateJsonObject(
         string value,
         int maxBytes,
-        bool rejectSensitiveData,
         string fieldName)
     {
         if (string.IsNullOrWhiteSpace(value) || Encoding.UTF8.GetByteCount(value) > maxBytes)
@@ -568,7 +561,7 @@ public static class ParseBundleValidator
                 return Invalid("invalid-json", $"The {fieldName} value must be a JSON object.");
             }
 
-            if (rejectSensitiveData && ContainsSensitiveData(document.RootElement))
+            if (ContainsSensitiveData(document.RootElement))
             {
                 return Invalid("sensitive-provider-data", $"The {fieldName} value contains a sensitive field or URL.");
             }

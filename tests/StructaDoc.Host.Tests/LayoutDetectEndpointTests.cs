@@ -171,6 +171,13 @@ public sealed class LayoutDetectEndpointTests
                  {
                      "GIF89a not an image at all"u8.ToArray(),
                      new byte[] { 0xFF, 0xD8, 0xFF, 0xD9 },
+                     // SOI, APP1 "Exif\0\0" with a TIFF header whose IFD offset is int.MaxValue,
+                     // EOI: the offset check must not overflow into a negative end.
+                     new byte[]
+                     {
+                         0xFF, 0xD8, 0xFF, 0xE1, 0x00, 0x10, 0x45, 0x78, 0x69, 0x66, 0x00, 0x00,
+                         0x49, 0x49, 0x2A, 0x00, 0xFF, 0xFF, 0xFF, 0x7F, 0xFF, 0xD9,
+                     },
                  })
         {
             using var response = await client.PostWithApiKeyAsync(

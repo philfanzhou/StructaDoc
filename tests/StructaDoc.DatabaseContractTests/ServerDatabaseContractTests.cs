@@ -53,7 +53,7 @@ public sealed class ServerDatabaseContractTests
     }
 
     [DatabaseContractFact]
-    public async Task PostgreSql_satisfies_parse_run_lease_contract()
+    public async Task PostgreSql_satisfies_persistence_and_lifecycle_contracts()
     {
         await using var container = new PostgreSqlBuilder("postgres:17-alpine")
             .WithDatabase("structadoc")
@@ -80,7 +80,7 @@ public sealed class ServerDatabaseContractTests
     }
 
     [DatabaseContractFact]
-    public async Task MySql_satisfies_parse_run_lease_contract()
+    public async Task MySql_satisfies_persistence_and_lifecycle_contracts()
     {
         await using var container = new MySqlBuilder("mysql:8.4")
             .WithDatabase("structadoc")
@@ -111,7 +111,7 @@ public sealed class ServerDatabaseContractTests
     }
 
     [DatabaseContractFact]
-    public async Task MariaDb_satisfies_parse_run_lease_contract()
+    public async Task MariaDb_satisfies_persistence_and_lifecycle_contracts()
     {
         await using var container = new MariaDbBuilder("mariadb:11.4")
             .WithDatabase("structadoc")

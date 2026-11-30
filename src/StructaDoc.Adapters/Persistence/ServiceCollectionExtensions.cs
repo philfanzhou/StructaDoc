@@ -38,7 +38,6 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IResultReadService, EfCoreResultReadService>();
         services.AddScoped<IResourceDeletionService, EfCoreResourceDeletionService>();
         services.AddScoped<IProviderConfigAdministrationService, EfCoreProviderConfigAdministrationService>();
-        services.AddScoped<IParseProviderResolver, ParseProviderResolver>();
 
         return services;
     }

@@ -20,6 +20,7 @@ public static class ConfigAdministrationEndpoints
         // rather than compiled into the browser bundle because the defaults belong to the adapters.
         endpoints.MapGet("/api/v1/admin/provider-types", ListTypes)
             .RequireAuthorization(AuthorizationPolicies.Administrator)
+            .RequireServiceMantleSecurityResponseHeaders()
             .Produces<IReadOnlyList<ProviderTypeResponse>>();
 
         var group = endpoints.MapGroup("/api/v1/admin/provider-configs")
@@ -222,17 +223,8 @@ public static class ConfigAdministrationEndpoints
         IAntiforgery antiforgery,
         bool allowClearCredential)
     {
-        try
-        {
-            await antiforgery.ValidateRequestAsync(context);
-        }
-        catch (AntiforgeryValidationException)
-        {
-            return (null, Results.Problem(
-                statusCode: StatusCodes.Status400BadRequest,
-                title: "Antiforgery validation failed",
-                detail: "A valid antiforgery token is required."));
-        }
+        if (await AntiforgeryGuard.ValidateAsync(context, antiforgery) is { } antiforgeryFailure)
+            return (null, antiforgeryFailure);
 
         if (!allowClearCredential && request.ClearCredential)
         {

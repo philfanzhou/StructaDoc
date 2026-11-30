@@ -30,7 +30,6 @@ function clampPage(page: number, pageCount: number) {
 
 watch(assetPageCount, pageCount => { assetPage.value = clampPage(assetPage.value, pageCount) })
 watch(artifactPageCount, pageCount => { artifactPage.value = clampPage(artifactPage.value, pageCount) })
-watch(() => props.runId, () => { assetPage.value = 1; artifactPage.value = 1 })
 
 const artifactTypeNames: Record<string, string> = {
   'normalized-pdf': '转换后的 PDF',

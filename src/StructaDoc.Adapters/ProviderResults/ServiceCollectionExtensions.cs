@@ -9,12 +9,12 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddProviderResults(
         this IServiceCollection services,
         ResultIntakeOptions intakeOptions,
-        ResultNormalizationOptions? normalizationOptions = null)
+        ResultNormalizationOptions normalizationOptions)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(intakeOptions);
+        ArgumentNullException.ThrowIfNull(normalizationOptions);
         intakeOptions.Validate();
-        normalizationOptions ??= new ResultNormalizationOptions();
         normalizationOptions.Validate();
 
         services.AddSingleton(intakeOptions);

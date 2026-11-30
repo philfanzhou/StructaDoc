@@ -834,7 +834,6 @@ internal static class DocumentIdentityMigrationContract
             var document = await service.IngestAsync(
                 new DocumentIngestionRequest(
                     "boundary.pdf",
-                    "application/pdf",
                     content,
                     actor,
                     actor),

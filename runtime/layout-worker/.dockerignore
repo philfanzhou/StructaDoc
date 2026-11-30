@@ -5,4 +5,6 @@ __pycache__/
 models/
 tests/
 adapter-check/
+# A host-side step (docs/deployment/layout-runtime.md); the image never runs it.
+download_models.py
 .git/

@@ -40,19 +40,18 @@ const pagePickerStart = computed(() => (pagePickerPage.value - 1) * pagePickerPa
 const visiblePages = computed(() => props.pages.slice(pagePickerStart.value, pagePickerStart.value + pagePickerPageSize))
 const pagePickerEnd = computed(() => Math.min(pagePickerStart.value + visiblePages.value.length, props.pages.length))
 
-function clampPagePickerPage(page: number) {
+function setPagePickerPage(page: number) {
   pagePickerPage.value = Math.min(Math.max(page, 1), pagePickerPageCount.value)
 }
 
-function showSelectedPage(pageNumber?: number) {
+function revealPageInPicker(pageNumber?: number) {
   const selectedIndex = props.pages.findIndex(page => page.number === pageNumber)
   if (selectedIndex >= 0) pagePickerPage.value = Math.floor(selectedIndex / pagePickerPageSize) + 1
-  else clampPagePickerPage(pagePickerPage.value)
+  else setPagePickerPage(pagePickerPage.value)
 }
 
-watch(() => props.pages, () => showSelectedPage(props.pageNumber), { immediate: true })
-watch(() => props.pageNumber, showSelectedPage)
-watch(() => props.runId, () => { pagePickerPage.value = 1 })
+watch(() => props.pages, () => revealPageInPicker(props.pageNumber), { immediate: true })
+watch(() => props.pageNumber, revealPageInPicker)
 
 const layoutPage = computed(() => props.pages.find(page => page.number === props.pageNumber))
 const layoutAspectKnown = computed(() => !!layoutPage.value?.width && !!layoutPage.value?.height)
@@ -89,9 +88,9 @@ const selectedBlock = computed(() => props.blocks.find(block => block.id === pro
               @click="emit('selectPage', page.number)">{{ page.number }}</button>
           </div>
           <nav v-if="pagePickerPageCount > 1" class="local-pagination" aria-label="版面页选择分页">
-            <button type="button" :disabled="pagePickerPage === 1" @click="clampPagePickerPage(pagePickerPage - 1)">上一组</button>
+            <button type="button" :disabled="pagePickerPage === 1" @click="setPagePickerPage(pagePickerPage - 1)">上一组</button>
             <span aria-live="polite">第 {{ pagePickerStart + 1 }}–{{ pagePickerEnd }} 页，共 {{ pages.length }} 页</span>
-            <button type="button" :disabled="pagePickerPage === pagePickerPageCount" @click="clampPagePickerPage(pagePickerPage + 1)">下一组</button>
+            <button type="button" :disabled="pagePickerPage === pagePickerPageCount" @click="setPagePickerPage(pagePickerPage + 1)">下一组</button>
           </nav>
         </div>
         <div v-if="layoutPage" class="layout-view">

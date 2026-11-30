@@ -14,7 +14,7 @@ WORKDIR /app
 # Dependencies first, so source changes do not invalidate the install layer.
 COPY pyproject.toml uv.lock ./
 COPY structadoc_layout_worker ./structadoc_layout_worker
-COPY download_models.py README.md ./
+COPY README.md ./
 RUN uv sync --locked --no-dev --group engine
 
 # Non-root, like every shipped image. The model cache is mounted read-only by
@@ -29,6 +29,6 @@ EXPOSE 8080
 STOPSIGNAL SIGTERM
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=600s --retries=3 \
-    CMD ["/app/.venv/bin/python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/health/ready', timeout=4).status == 200 else 1)"]
+    CMD ["/app/.venv/bin/python", "-c", "import os,urllib.request,sys; sys.exit(0 if urllib.request.urlopen(f\"http://127.0.0.1:{os.environ.get('LAYOUT_WORKER_PORT', '8080')}/health/ready\", timeout=4).status == 200 else 1)"]
 
 ENTRYPOINT ["/app/.venv/bin/python", "-m", "structadoc_layout_worker"]

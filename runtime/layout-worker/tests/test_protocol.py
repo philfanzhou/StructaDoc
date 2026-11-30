@@ -9,6 +9,8 @@ exactly that shape from the producing side.
 from __future__ import annotations
 
 import json
+import struct
+import zlib
 
 import pytest
 
@@ -111,6 +113,22 @@ async def test_declared_format_must_match_the_bytes(client):
     # Real PNG bytes declared as JPEG.
     response = await client.post(
         LAYOUT_ROUTE, json=encode_request(make_png_bytes(), "image/jpeg"))
+    assert response.status_code == 422
+    assert response.json()["error"] == "request-invalid"
+
+
+@pytest.mark.anyio
+async def test_decompression_bomb_header_is_refused_as_invalid(client):
+    # A header declaring far more pixels than Pillow allows must answer the contracted
+    # 422 instead of escaping as DecompressionBombError, which is no OSError.
+    def chunk(tag: bytes, data: bytes) -> bytes:
+        return (struct.pack(">I", len(data)) + tag + data
+                + struct.pack(">I", zlib.crc32(tag + data) & 0xffffffff))
+
+    header = struct.pack(">IIBBBBB", 20_000, 20_000, 8, 0, 0, 0, 0)
+    png = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
+           + chunk(b"IDAT", zlib.compress(b"")) + chunk(b"IEND", b""))
+    response = await client.post(LAYOUT_ROUTE, json=encode_request(png))
     assert response.status_code == 422
     assert response.json()["error"] == "request-invalid"
 
