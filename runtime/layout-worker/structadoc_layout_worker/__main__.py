@@ -63,7 +63,7 @@ def main() -> int:
         print(f"engine error: {error}", file=sys.stderr)
         return 3
 
-    app = create_app(config, engine=engine)
+    app = create_app(config, engine)
 
     server_config = uvicorn.Config(
         app,
@@ -83,7 +83,11 @@ def main() -> int:
         original_handle_exit(sig, frame)
 
     server.handle_exit = handle_exit
-    server.run()
+    try:
+        server.run()
+    finally:
+        # Reached once uvicorn has finished the in-flight evaluations it awaited.
+        engine.close()
     return 0
 
 

@@ -110,9 +110,9 @@ async def test_logs_carry_no_image_bytes_body_content_or_credentials(caplog):
             assert tokens[-2].endswith("ms"), line
 
 
-def test_response_never_carries_request_data():
-    # The success response is built only from engine output; a direct check
-    # that the encoded image never round-trips into the response body.
+def test_build_response_emits_only_wire_fields():
+    # The success response is built only from engine output, so it carries the wire
+    # fields and nothing else.
     from structadoc_layout_worker.engine import Detection
     from structadoc_layout_worker.normalize import build_response
 

@@ -34,12 +34,12 @@ from typing import Any, Awaitable, Callable
 from fastapi import FastAPI, Request, Response
 from fastapi.responses import JSONResponse
 
+from . import __version__
 from .config import WorkerConfig
 from .engine import (
     EngineUnavailableError,
     InvalidImageError,
     LayoutEngine,
-    build_engine,
     decode_image,
 )
 from .normalize import MAX_RESPONSE_BYTES, OutputContractError, build_response
@@ -87,17 +87,21 @@ def _error(status: int, code: str) -> JSONResponse:
     return JSONResponse({"error": code}, status_code=status)
 
 
-def create_app(config: WorkerConfig, engine: LayoutEngine | None = None) -> FastAPI:
-    """Build the application; ``engine`` overrides construction for tests."""
+def create_app(config: WorkerConfig, engine: LayoutEngine) -> FastAPI:
+    """Build the application around an already-built ``engine``.
+
+    The entry point loads the engine before the server starts so a model that will
+    not load fails at startup; tests pass their own stub.
+    """
 
     app = FastAPI(
         title="StructaDoc Layout Worker",
-        version="0.1.0",
+        version=__version__,
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
     )
-    state = WorkerState(engine=engine or build_engine(config), config=config)
+    state = WorkerState(engine=engine, config=config)
     app.state.worker = state
 
     @app.middleware("http")
@@ -164,18 +168,19 @@ def create_app(config: WorkerConfig, engine: LayoutEngine | None = None) -> Fast
         if len(body) > MAX_BODY_BYTES:
             return _error(413, ERROR_BODY_TOO_LARGE)
 
-        parsed_error = _parse_request_body(body)
-        if isinstance(parsed_error, JSONResponse):
-            return parsed_error
-        media_type_value, image_bytes = parsed_error
+        parsed = _parse_request_body(body)
+        if isinstance(parsed, JSONResponse):
+            return parsed
+        media_type_value, image_bytes = parsed
 
         if len(image_bytes) > MAX_IMAGE_BYTES:
             return _error(413, ERROR_IMAGE_TOO_LARGE)
 
         try:
             # Decode before entering the queue: a malformed image must fail
-            # fast without occupying an inference slot.
-            decode_image(image_bytes, media_type_value)
+            # fast without occupying an inference slot. Decoding runs off the
+            # event loop so other requests, including the readiness probe, are served.
+            await asyncio.to_thread(decode_image, image_bytes, media_type_value)
         except InvalidImageError as error:
             logger.info("rejected an undecodable image: %s", error)
             return _error(422, ERROR_REQUEST_INVALID)

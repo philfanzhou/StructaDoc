@@ -24,11 +24,10 @@ from pathlib import Path
 MODEL_FILE = "MinerU2.5-Pro-2605-1.2B-Q8_0.gguf"
 MMPROJ_FILE = "mmproj-MinerU2.5-Pro-2605-1.2B-Q8_0.gguf"
 
-HUGGINGFACE_REPO = "jinzhenj/MinerU2.5-Pro-2605-1.2B-GGUF"
-MODELSCOPE_REPO = "jinzhenj/MinerU2.5-Pro-2605-1.2B-GGUF"
+# Both mirrors publish the repository under the same name.
+MODEL_REPO = "jinzhenj/MinerU2.5-Pro-2605-1.2B-GGUF"
 
-# SHA-256 of each published file, recorded 2026-10-24. Filled by the
-# deployment guide's recording procedure; a mismatch aborts the download.
+# SHA-256 of each published file, recorded 2026-10-24. A mismatch aborts the download.
 PINNED_SHA256: dict[str, str] = {
     MODEL_FILE: "3f3523429c880d675c0330cb3de78240452bc40a961d037e24f91ab8488f03e7",
     MMPROJ_FILE: "b6c08ab50352677f7396af45ee60682f353f55488e26911d8154bfc37514d3f8",
@@ -55,11 +54,7 @@ def download(source: str, repo: str, file_name: str, destination: Path) -> None:
             out.write(chunk)
             digest.update(chunk)
     actual = digest.hexdigest()
-    expected = PINNED_SHA256.get(file_name)
-    if expected is None or expected.startswith("__"):
-        partial.rename(destination)
-        print(f"WARNING: no pinned checksum for {file_name}; recorded sha256 is {actual}")
-        return
+    expected = PINNED_SHA256[file_name]
     if actual != expected:
         partial.unlink(missing_ok=True)
         sys.exit(
@@ -82,7 +77,7 @@ def main() -> int:
     args = parser.parse_args()
 
     args.target.mkdir(parents=True, exist_ok=True)
-    repo = HUGGINGFACE_REPO if args.source == "huggingface" else MODELSCOPE_REPO
+    repo = MODEL_REPO
     for file_name in (MODEL_FILE, MMPROJ_FILE):
         destination = args.target / file_name
         if destination.exists():
