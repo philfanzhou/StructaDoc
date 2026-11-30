@@ -37,7 +37,7 @@ public sealed class DocumentIngestionCompensationTests
             var service = new EfCoreDocumentIngestionService(
                 dbContext,
                 storage,
-                new OfficeDocumentTypeDetector(),
+                new SignatureDocumentTypeDetector(),
                 new DocumentUploadLimits(new DocumentIngestionOptions().MaxUploadBytes),
                 TimeProvider.System,
                 NullLogger<EfCoreDocumentIngestionService>.Instance);
@@ -45,7 +45,7 @@ public sealed class DocumentIngestionCompensationTests
 
             using var commandScope = commandCounter.BeginScope();
             await Assert.ThrowsAsync<DbUpdateException>(() => service.IngestAsync(
-                new DocumentIngestionRequest("sample.pdf", "application/pdf", content),
+                new DocumentIngestionRequest("sample.pdf", content),
                 TestContext.Current.CancellationToken));
 
             Assert.Equal(1, commandScope.CommandCount);

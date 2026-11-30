@@ -3,7 +3,7 @@ using StructaDoc.Application.Documents;
 
 namespace StructaDoc.Adapters.Documents;
 
-public sealed class OfficeDocumentTypeDetector : IDocumentTypeDetector
+public sealed class SignatureDocumentTypeDetector : IDocumentTypeDetector
 {
     private static readonly byte[] PdfSignature = "%PDF-"u8.ToArray();
     private static readonly byte[] OleSignature =

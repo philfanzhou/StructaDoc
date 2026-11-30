@@ -23,7 +23,6 @@ public static class ServiceCollectionExtensions
         ingestionOptions.Validate();
         storageOptions.Validate();
 
-        services.AddSingleton(ingestionOptions);
         services.AddSingleton(storageOptions);
         // The running limit the storage write reads per ingestion, seeded from the same options it
         // is registered beside so the two cannot disagree about what startup bound.
@@ -48,7 +47,7 @@ public static class ServiceCollectionExtensions
             services.AddSingleton<IFileStorage, S3FileStorage>();
         }
         else services.AddSingleton<IFileStorage, LocalFileStorage>();
-        services.AddSingleton<IDocumentTypeDetector, OfficeDocumentTypeDetector>();
+        services.AddSingleton<IDocumentTypeDetector, SignatureDocumentTypeDetector>();
         services.AddScoped<IDocumentIngestionService, EfCoreDocumentIngestionService>();
         services.AddScoped<IDocumentAuthorizationService, EfCoreDocumentAuthorizationService>();
         services.AddScoped<IDocumentReadService, EfCoreDocumentReadService>();

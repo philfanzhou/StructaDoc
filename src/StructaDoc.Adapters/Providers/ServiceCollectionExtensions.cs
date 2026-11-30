@@ -25,6 +25,7 @@ public static class ServiceCollectionExtensions
             serviceProvider.GetRequiredService<MinerUCloudParseProvider>());
         services.AddSingleton<IParseProvider>(serviceProvider =>
             serviceProvider.GetRequiredService<MinerULocalParseProvider>());
+        services.AddScoped<IParseProviderResolver, ParseProviderResolver>();
         return services;
     }
 

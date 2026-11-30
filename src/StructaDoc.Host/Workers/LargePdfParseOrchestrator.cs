@@ -262,11 +262,10 @@ public sealed class LargePdfParseOrchestrator(
                 throw SegmentConflict("The Parse Segment storage key contains different content.", exception);
             }
 
-            if (segment.Status == "creating")
-            {
-                segment.Status = "created";
-                await SaveSegmentAsync(session, segment, cancellationToken);
-            }
+            // Every path this far holds a segment still in its "creating" state: a new intent, or a
+            // persisted one whose status was checked above.
+            segment.Status = "created";
+            await SaveSegmentAsync(session, segment, cancellationToken);
             created.Add(segment);
         }
         cancellationToken.ThrowIfCancellationRequested();

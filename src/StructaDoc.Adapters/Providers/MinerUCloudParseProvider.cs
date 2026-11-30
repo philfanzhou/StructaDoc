@@ -89,15 +89,15 @@ public sealed class MinerUCloudParseProvider(
                 response,
                 "cloud-submit",
                 cancellationToken);
-            var data = ReadSuccessfulData(payload.RootElement, "cloud-submit");
-            batchId = ReadRequiredString(data, "batch_id", "cloud-submit");
+            var data = MinerUHttpProtocol.ReadSuccessfulData(payload.RootElement, "cloud-submit");
+            batchId = MinerUHttpProtocol.ReadRequiredCloudString(data, "batch_id", "cloud-submit");
             MinerUHttpProtocol.ValidateExternalTaskId(batchId);
             if (!data.TryGetProperty("file_urls", out var fileUrls)
                 || fileUrls.ValueKind != JsonValueKind.Array
                 || fileUrls.GetArrayLength() != 1
                 || fileUrls[0].ValueKind != JsonValueKind.String)
             {
-                throw InvalidResponse(
+                throw MinerUHttpProtocol.InvalidCloudResponse(
                     "cloud-submit",
                     "The MinerU Cloud submission response did not contain one upload URL.");
             }
@@ -329,20 +329,20 @@ public sealed class MinerUCloudParseProvider(
             response,
             "cloud-status",
             cancellationToken);
-        var data = ReadSuccessfulData(payload.RootElement, "cloud-status");
+        var data = MinerUHttpProtocol.ReadSuccessfulData(payload.RootElement, "cloud-status");
         if (!data.TryGetProperty("extract_result", out var extractResults)
             || extractResults.ValueKind != JsonValueKind.Array
             || extractResults.GetArrayLength() != 1
             || extractResults[0].ValueKind != JsonValueKind.Object)
         {
-            throw InvalidResponse(
+            throw MinerUHttpProtocol.InvalidCloudResponse(
                 "cloud-status",
                 "The MinerU Cloud status response did not contain one file result.");
         }
 
         var result = extractResults[0];
         return new CloudBatchResult(
-            ReadRequiredString(result, "state", "cloud-status"),
+            MinerUHttpProtocol.ReadRequiredCloudString(result, "state", "cloud-status"),
             result.TryGetProperty("full_zip_url", out var url)
                 && url.ValueKind == JsonValueKind.String
                     ? url.GetString()
@@ -391,15 +391,6 @@ public sealed class MinerUCloudParseProvider(
             : $"{start}--1";
     }
 
-    private static JsonElement ReadSuccessfulData(JsonElement root, string operation) =>
-        MinerUHttpProtocol.ReadSuccessfulData(root, operation);
-
-    private static string ReadRequiredString(
-        JsonElement root,
-        string name,
-        string operation) =>
-        MinerUHttpProtocol.ReadRequiredCloudString(root, name, operation);
-
     private static void RequireCredential(ProviderExecutionConfiguration configuration)
     {
         if (configuration.Credential is null)
@@ -410,9 +401,6 @@ public sealed class MinerUCloudParseProvider(
                 ProviderFailureCategory.Configuration);
         }
     }
-
-    private static ProviderException InvalidResponse(string operation, string message) =>
-        MinerUHttpProtocol.InvalidCloudResponse(operation, message);
 
     private sealed record CloudBatchResult(string State, string? FullZipUrl);
 }

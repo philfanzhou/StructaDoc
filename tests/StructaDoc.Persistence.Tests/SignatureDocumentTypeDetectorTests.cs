@@ -3,7 +3,7 @@ using StructaDoc.Adapters.Documents;
 
 namespace StructaDoc.Persistence.Tests;
 
-public sealed class OfficeDocumentTypeDetectorTests
+public sealed class SignatureDocumentTypeDetectorTests
 {
     [Theory]
     [InlineData("word/document.xml", ".docx")]
@@ -22,7 +22,7 @@ public sealed class OfficeDocumentTypeDetectorTests
         }
 
         content.Position = 0;
-        var detector = new OfficeDocumentTypeDetector();
+        var detector = new SignatureDocumentTypeDetector();
         var detected = await detector.DetectAsync(
             content,
             "misleading.bin",
@@ -43,7 +43,7 @@ public sealed class OfficeDocumentTypeDetectorTests
         }
 
         content.Position = 0;
-        var detector = new OfficeDocumentTypeDetector();
+        var detector = new SignatureDocumentTypeDetector();
 
         Assert.Null(await detector.DetectAsync(
             content,
@@ -64,7 +64,7 @@ public sealed class OfficeDocumentTypeDetectorTests
         }
 
         content.Position = 0;
-        var detector = new OfficeDocumentTypeDetector();
+        var detector = new SignatureDocumentTypeDetector();
 
         Assert.Null(await detector.DetectAsync(
             content,
@@ -77,7 +77,7 @@ public sealed class OfficeDocumentTypeDetectorTests
     {
         byte[] signature = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
         await using var content = new MemoryStream(signature);
-        var detector = new OfficeDocumentTypeDetector();
+        var detector = new SignatureDocumentTypeDetector();
 
         Assert.Null(await detector.DetectAsync(
             content,

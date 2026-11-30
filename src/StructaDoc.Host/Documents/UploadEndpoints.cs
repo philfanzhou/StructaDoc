@@ -71,7 +71,6 @@ public static class UploadEndpoints
             var document = await ingestionService.IngestAsync(
                 new DocumentIngestionRequest(
                     file.FileName,
-                    file.ContentType,
                     content,
                     actor,
                     GetOwner(request.HttpContext.User, actor)),

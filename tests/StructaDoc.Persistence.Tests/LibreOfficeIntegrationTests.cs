@@ -59,7 +59,7 @@ public sealed class LibreOfficeIntegrationTests
 
             await using (var fixture = File.OpenRead(fixturePath))
             {
-                var detected = await new OfficeDocumentTypeDetector().DetectAsync(
+                var detected = await new SignatureDocumentTypeDetector().DetectAsync(
                     fixture,
                     fileName,
                     cancellationToken);
