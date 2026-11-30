@@ -73,3 +73,31 @@ test('a local administrator returns to sign-in after logout', async ({ page }) =
   await page.goto('/admin')
   await expect(page).toHaveURL(/\/admin\/signin\?/)
 })
+
+test('a second sign-in error stays visible for its own five seconds', async ({ page }) => {
+  await page.clock.install()
+  await page.route('**/api/v1/session', route => route.fulfill({ json: {
+    authenticated: false, isAdministrator: false, oidcEnabled: false, setupRequired: false,
+  } }))
+  await page.route('**/api/v1/admin/antiforgery', route => route.fulfill({ json: {
+    requestToken: 'test-token', headerName: 'X-CSRF-TOKEN',
+  } }))
+  let attempts = 0
+  await page.route('**/api/v1/admin/session', route => route.fulfill({
+    status: 401, json: { detail: `Sign-in attempt ${++attempts} failed` },
+  }))
+  await page.goto('/admin/signin')
+  await page.locator('input[name="username"]').fill('test-user')
+  await page.locator('input[type="password"]').fill('test-password')
+  const submit = page.getByRole('button', { name: '管理员登录' })
+  const toast = page.locator('.toast.error')
+  await submit.click()
+  await expect(toast).toHaveText('Sign-in attempt 1 failed')
+  await page.clock.fastForward(3000)
+  await submit.click()
+  await expect(toast).toHaveText('Sign-in attempt 2 failed')
+  await page.clock.fastForward(2500)
+  await expect(toast).toHaveText('Sign-in attempt 2 failed')
+  await page.clock.fastForward(2500)
+  await expect(toast).toBeHidden()
+})

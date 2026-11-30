@@ -1,9 +1,22 @@
 import { ref } from 'vue'
 
-export const error = ref('')
-export const notice = ref('')
+function timedMessage() {
+  const text = ref('')
+  let timer: number | undefined
+  function show(value: string) {
+    window.clearTimeout(timer)
+    text.value = value
+    timer = window.setTimeout(() => { text.value = '' }, 5000)
+  }
+  return { text, show }
+}
+
+const errors = timedMessage()
+const notices = timedMessage()
+export const error = errors.text
+export const notice = notices.text
 
 export function message(value: string, failure = false) {
-  if (failure) error.value = value; else notice.value = value
-  window.setTimeout(() => failure ? error.value = '' : notice.value = '', 5000)
+  const target = failure ? errors : notices
+  target.show(value)
 }
