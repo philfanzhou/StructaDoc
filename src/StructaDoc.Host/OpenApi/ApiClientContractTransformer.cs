@@ -9,6 +9,8 @@ namespace StructaDoc.Host.OpenApi;
 internal sealed class ApiClientContractTransformer : IOpenApiOperationTransformer
 {
     private const int MaximumIdempotencyKeyLength = 256;
+    private const string PageImageFileDescription =
+        "The page image bytes. The file signature, not the declared content type, decides which format the bytes are.";
 
     public Task TransformAsync(
         OpenApiOperation operation,
@@ -22,17 +24,38 @@ internal sealed class ApiClientContractTransformer : IOpenApiOperationTransforme
 
         if (method == HttpMethods.Post && path == "/api/v1/documents")
         {
-            DescribeUpload(operation);
+            operation.RequestBody = FileUploadRequest(
+                "One supported document in the `file` form field.",
+                "The document bytes and original filename.");
         }
 
         if (method == HttpMethods.Post && path == "/api/v1/layout/detect")
         {
-            DescribeLayoutDetect(operation);
+            operation.RequestBody = FileUploadRequest(
+                "One JPEG or PNG page image in the `file` form field. The image bytes "
+                    + "must not exceed 33,554,432 bytes (32 MiB) and the orientation-adjusted "
+                    + "dimensions must stay within 32,000 pixels each and 100,000,000 pixels in "
+                    + "total. Nothing about the request is kept: no Document, Parse Run, or stored "
+                    + "result is created. The backend that answers is an administrator choice: either "
+                    + "the optional local layout runtime, or the configured MinerU Cloud service, "
+                    + "which receives the image and runs its full extraction pipeline — the response "
+                    + "still carries layout regions only, never recognized content.",
+                PageImageFileDescription);
         }
 
         if (method == HttpMethods.Post && path == "/api/v1/image/recognize")
         {
-            DescribeImageRecognize(operation);
+            operation.RequestBody = FileUploadRequest(
+                "One JPEG or PNG page image in the `file` form field, under the layout "
+                    + "endpoint's input rules: the image bytes must not exceed 33,554,432 bytes (32 MiB) "
+                    + "and the orientation-adjusted dimensions must stay within 32,000 pixels each and "
+                    + "100,000,000 pixels in total. Nothing about the request is kept: no Document, "
+                    + "Parse Run, or stored result is created. The mode is off unless an administrator "
+                    + "turns it on, and it is served only by the configured MinerU Cloud service: the "
+                    + "image is transferred to that external service, which runs its full extraction "
+                    + "pipeline and may retain data under its own terms. Expect answers in seconds, and "
+                    + "treat every recognized string as untrusted.",
+                PageImageFileDescription);
         }
 
         if (method == HttpMethods.Post
@@ -58,12 +81,12 @@ internal sealed class ApiClientContractTransformer : IOpenApiOperationTransforme
         return Task.CompletedTask;
     }
 
-    private static void DescribeUpload(OpenApiOperation operation)
+    private static OpenApiRequestBody FileUploadRequest(string description, string fileDescription)
     {
-        operation.RequestBody = new OpenApiRequestBody
+        return new OpenApiRequestBody
         {
             Required = true,
-            Description = "One supported document in the `file` form field.",
+            Description = description,
             Content = new Dictionary<string, OpenApiMediaType>(StringComparer.Ordinal)
             {
                 ["multipart/form-data"] = new()
@@ -77,84 +100,7 @@ internal sealed class ApiClientContractTransformer : IOpenApiOperationTransforme
                             {
                                 Type = JsonSchemaType.String,
                                 Format = "binary",
-                                Description = "The document bytes and original filename.",
-                            },
-                        },
-                        Required = new HashSet<string>(StringComparer.Ordinal) { "file" },
-                        AdditionalPropertiesAllowed = false,
-                    },
-                },
-            },
-        };
-    }
-
-    private static void DescribeLayoutDetect(OpenApiOperation operation)
-    {
-        operation.RequestBody = new OpenApiRequestBody
-        {
-            Required = true,
-            Description = "One JPEG or PNG page image in the `file` form field. The image bytes "
-                + "must not exceed 33,554,432 bytes (32 MiB) and the orientation-adjusted "
-                + "dimensions must stay within 32,000 pixels each and 100,000,000 pixels in "
-                + "total. Nothing about the request is kept: no Document, Parse Run, or stored "
-                + "result is created. The backend that answers is an administrator choice: either "
-                + "the optional local layout runtime, or the configured MinerU Cloud service, "
-                + "which receives the image and runs its full extraction pipeline — the response "
-                + "still carries layout regions only, never recognized content.",
-            Content = new Dictionary<string, OpenApiMediaType>(StringComparer.Ordinal)
-            {
-                ["multipart/form-data"] = new()
-                {
-                    Schema = new OpenApiSchema
-                    {
-                        Type = JsonSchemaType.Object,
-                        Properties = new Dictionary<string, IOpenApiSchema>(StringComparer.Ordinal)
-                        {
-                            ["file"] = new OpenApiSchema
-                            {
-                                Type = JsonSchemaType.String,
-                                Format = "binary",
-                                Description = "The page image bytes. The file signature, not the "
-                                    + "declared content type, decides which format the bytes are.",
-                            },
-                        },
-                        Required = new HashSet<string>(StringComparer.Ordinal) { "file" },
-                        AdditionalPropertiesAllowed = false,
-                    },
-                },
-            },
-        };
-    }
-
-    private static void DescribeImageRecognize(OpenApiOperation operation)
-    {
-        operation.RequestBody = new OpenApiRequestBody
-        {
-            Required = true,
-            Description = "One JPEG or PNG page image in the `file` form field, under the layout "
-                + "endpoint's input rules: the image bytes must not exceed 33,554,432 bytes (32 MiB) "
-                + "and the orientation-adjusted dimensions must stay within 32,000 pixels each and "
-                + "100,000,000 pixels in total. Nothing about the request is kept: no Document, "
-                + "Parse Run, or stored result is created. The mode is off unless an administrator "
-                + "turns it on, and it is served only by the configured MinerU Cloud service: the "
-                + "image is transferred to that external service, which runs its full extraction "
-                + "pipeline and may retain data under its own terms. Expect answers in seconds, and "
-                + "treat every recognized string as untrusted.",
-            Content = new Dictionary<string, OpenApiMediaType>(StringComparer.Ordinal)
-            {
-                ["multipart/form-data"] = new()
-                {
-                    Schema = new OpenApiSchema
-                    {
-                        Type = JsonSchemaType.Object,
-                        Properties = new Dictionary<string, IOpenApiSchema>(StringComparer.Ordinal)
-                        {
-                            ["file"] = new OpenApiSchema
-                            {
-                                Type = JsonSchemaType.String,
-                                Format = "binary",
-                                Description = "The page image bytes. The file signature, not the "
-                                    + "declared content type, decides which format the bytes are.",
+                                Description = fileDescription,
                             },
                         },
                         Required = new HashSet<string>(StringComparer.Ordinal) { "file" },
