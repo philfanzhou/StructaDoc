@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from PIL import Image, UnidentifiedImageError
+from PIL.Image import DecompressionBombError
 
 from .config import WorkerConfig
 from .sdk_guard import install_full_parsing_guard
@@ -61,7 +62,7 @@ def decode_image(image_bytes: bytes, expected_media_type: str) -> Image.Image:
     try:
         image = Image.open(io.BytesIO(image_bytes))
         image.load()
-    except (UnidentifiedImageError, OSError, ValueError) as error:
+    except (UnidentifiedImageError, DecompressionBombError, OSError, ValueError) as error:
         raise InvalidImageError("the image bytes could not be decoded.") from error
 
     actual_format = (image.format or "").upper()
