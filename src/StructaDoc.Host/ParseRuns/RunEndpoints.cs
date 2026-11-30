@@ -94,20 +94,9 @@ public static class RunEndpoints
         TimeProvider timeProvider,
         CancellationToken cancellationToken)
     {
-        if (!context.User.HasClaim(StructaDocClaimTypes.SubjectType, SubjectTypes.ApiClient))
-        {
-            try
-            {
-                await antiforgery.ValidateRequestAsync(context);
-            }
-            catch (AntiforgeryValidationException)
-            {
-                return Results.Problem(
-                    statusCode: StatusCodes.Status400BadRequest,
-                    title: "Antiforgery validation failed",
-                    detail: "A valid antiforgery token is required for administrator requests.");
-            }
-        }
+        var antiforgeryFailure = await AntiforgeryGuard.ValidateInteractiveRequestAsync(
+            context, antiforgery, "A valid antiforgery token is required for administrator requests.");
+        if (antiforgeryFailure is not null) return antiforgeryFailure;
 
         var access = ResourceAccessContextFactory.Create(context.User);
         var parseRun = await readService.GetAsync(id, access, cancellationToken);
@@ -176,20 +165,9 @@ public static class RunEndpoints
         TimeProvider timeProvider,
         CancellationToken cancellationToken)
     {
-        if (!context.User.HasClaim(StructaDocClaimTypes.SubjectType, SubjectTypes.ApiClient))
-        {
-            try
-            {
-                await antiforgery.ValidateRequestAsync(context);
-            }
-            catch (AntiforgeryValidationException)
-            {
-                return Results.Problem(
-                    statusCode: StatusCodes.Status400BadRequest,
-                    title: "Antiforgery validation failed",
-                    detail: "A valid antiforgery token is required for administrator requests.");
-            }
-        }
+        var antiforgeryFailure = await AntiforgeryGuard.ValidateInteractiveRequestAsync(
+            context, antiforgery, "A valid antiforgery token is required for administrator requests.");
+        if (antiforgeryFailure is not null) return antiforgeryFailure;
 
         if (!TryNormalizeOptions(request.Options, out var optionsJson, out var optionsError))
         {
