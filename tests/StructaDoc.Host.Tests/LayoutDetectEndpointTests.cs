@@ -672,27 +672,27 @@ public sealed class LayoutDetectEndpointTests
         {
             using var tiff = new MemoryStream();
             tiff.Write("MM"u8);
-            WriteUInt16(tiff, 0x2A);
-            WriteInt32(tiff, 8);
-            WriteUInt16(tiff, 1);
-            WriteUInt16(tiff, 0x0112);
-            WriteUInt16(tiff, 3);
-            WriteInt32(tiff, 1);
-            WriteUInt16(tiff, (ushort)value);
-            WriteUInt16(tiff, 0);
-            WriteInt32(tiff, 0);
+            WriteUInt16BigEndian(tiff, 0x2A);
+            WriteInt32BigEndian(tiff, 8);
+            WriteUInt16BigEndian(tiff, 1);
+            WriteUInt16BigEndian(tiff, 0x0112);
+            WriteUInt16BigEndian(tiff, 3);
+            WriteInt32BigEndian(tiff, 1);
+            WriteUInt16BigEndian(tiff, (ushort)value);
+            WriteUInt16BigEndian(tiff, 0);
+            WriteInt32BigEndian(tiff, 0);
 
             jpeg.Write([0xFF, 0xE1]);
-            WriteUInt16(jpeg, checked((ushort)(6 + tiff.Length + 2)));
+            WriteUInt16BigEndian(jpeg, checked((ushort)(6 + tiff.Length + 2)));
             jpeg.Write("Exif\0\0"u8);
             jpeg.Write(tiff.ToArray());
         }
 
         jpeg.Write([0xFF, 0xC0]);
-        WriteUInt16(jpeg, 17);
+        WriteUInt16BigEndian(jpeg, 17);
         jpeg.Write([8]);
-        WriteUInt16(jpeg, height);
-        WriteUInt16(jpeg, width);
+        WriteUInt16BigEndian(jpeg, height);
+        WriteUInt16BigEndian(jpeg, width);
         jpeg.Write([1, 0x22, 0, 2, 0x01, 0x11, 0, 2, 0x02, 0x11, 1]);
         return jpeg.ToArray();
     }
@@ -705,17 +705,9 @@ public sealed class LayoutDetectEndpointTests
         stream.WriteByte((byte)(value & 0xFF));
     }
 
-    private static void WriteUInt16(Stream stream, int value)
+    private static void WriteUInt16BigEndian(Stream stream, int value)
     {
         stream.WriteByte((byte)(value >> 8));
-        stream.WriteByte((byte)(value & 0xFF));
-    }
-
-    private static void WriteInt32(Stream stream, int value)
-    {
-        stream.WriteByte((byte)((value >> 24) & 0xFF));
-        stream.WriteByte((byte)((value >> 16) & 0xFF));
-        stream.WriteByte((byte)((value >> 8) & 0xFF));
         stream.WriteByte((byte)(value & 0xFF));
     }
 
