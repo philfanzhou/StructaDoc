@@ -67,26 +67,7 @@ public sealed class StoredResultIntake(
 
         try
         {
-            await using var storedContent = await fileStorage.OpenReadAsync(
-                storedFile.StorageRef,
-                cancellationToken);
-            var validation = await ValidateArchiveAsync(
-                storedContent,
-                storedFile.SizeBytes,
-                cancellationToken);
-
-            return new StoredArchive(
-                "provider-result.zip",
-                CanonicalArchiveMediaType,
-                storedFile.StorageRef,
-                storedFile.SizeBytes,
-                storedFile.Sha256,
-                validation.Entries,
-                validation.ExpandedSizeBytes);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
+            return await ReadValidatedArchiveAsync(storedFile, cancellationToken);
         }
         catch (ResultIntakeException)
         {
@@ -143,25 +124,7 @@ public sealed class StoredResultIntake(
 
         try
         {
-            await using var storedContent = await fileStorage.OpenReadAsync(
-                storageRef,
-                cancellationToken);
-            var validation = await ValidateArchiveAsync(
-                storedContent,
-                storedFile.SizeBytes,
-                cancellationToken);
-            return new StoredArchive(
-                "provider-result.zip",
-                CanonicalArchiveMediaType,
-                storedFile.StorageRef,
-                storedFile.SizeBytes,
-                storedFile.Sha256,
-                validation.Entries,
-                validation.ExpandedSizeBytes);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
+            return await ReadValidatedArchiveAsync(storedFile, cancellationToken);
         }
         catch (FileNotFoundException)
         {
@@ -185,6 +148,28 @@ public sealed class StoredResultIntake(
                 ProviderFailureCategory.Permanent,
                 exception);
         }
+    }
+
+    private async Task<StoredArchive> ReadValidatedArchiveAsync(
+        StoredFile storedFile,
+        CancellationToken cancellationToken)
+    {
+        await using var storedContent = await fileStorage.OpenReadAsync(
+            storedFile.StorageRef,
+            cancellationToken);
+        var validation = await ValidateArchiveAsync(
+            storedContent,
+            storedFile.SizeBytes,
+            cancellationToken);
+
+        return new StoredArchive(
+            "provider-result.zip",
+            CanonicalArchiveMediaType,
+            storedFile.StorageRef,
+            storedFile.SizeBytes,
+            storedFile.Sha256,
+            validation.Entries,
+            validation.ExpandedSizeBytes);
     }
 
     private async Task<ArchiveValidation> ValidateArchiveAsync(
