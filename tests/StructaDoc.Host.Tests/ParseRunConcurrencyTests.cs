@@ -255,6 +255,34 @@ public sealed class ParseRunConcurrencyTests(HostWebApplicationFactory factory)
         return parseRunId;
     }
 
+    private static ProviderResultContent CreateProviderResult()
+    {
+        var stream = new MemoryStream();
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            using var writer = new StreamWriter(archive.CreateEntry("full.md").Open());
+            writer.Write("# Concurrency result");
+        }
+
+        stream.Position = 0;
+        return new ProviderResultContent(stream, "application/zip");
+    }
+
+    private static void InterlockedMax(ref int target, int value)
+    {
+        var current = Volatile.Read(ref target);
+        while (value > current)
+        {
+            var observed = Interlocked.CompareExchange(ref target, value, current);
+            if (observed == current)
+            {
+                return;
+            }
+
+            current = observed;
+        }
+    }
+
     private sealed class BlockingParseProvider(int expectedConcurrency) : IParseProvider
     {
         private int active;
@@ -327,38 +355,12 @@ public sealed class ParseRunConcurrencyTests(HostWebApplicationFactory factory)
         public Task<ProviderResultContent> OpenResultAsync(
             ProviderExecutionConfiguration configuration,
             string externalTaskId,
-            CancellationToken cancellationToken = default)
-        {
-            var stream = new MemoryStream();
-            using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
-            {
-                using var writer = new StreamWriter(archive.CreateEntry("full.md").Open());
-                writer.Write("# Concurrency result");
-            }
-
-            stream.Position = 0;
-            return Task.FromResult(new ProviderResultContent(stream, "application/zip"));
-        }
+            CancellationToken cancellationToken = default) => Task.FromResult(CreateProviderResult());
 
         public Task TryCancelAsync(
             ProviderExecutionConfiguration configuration,
             string externalTaskId,
             CancellationToken cancellationToken = default) => Task.CompletedTask;
-
-        private static void InterlockedMax(ref int target, int value)
-        {
-            var current = Volatile.Read(ref target);
-            while (value > current)
-            {
-                var observed = Interlocked.CompareExchange(ref target, value, current);
-                if (observed == current)
-                {
-                    return;
-                }
-
-                current = observed;
-            }
-        }
     }
 
     /// <summary>
@@ -445,37 +447,11 @@ public sealed class ParseRunConcurrencyTests(HostWebApplicationFactory factory)
         public Task<ProviderResultContent> OpenResultAsync(
             ProviderExecutionConfiguration configuration,
             string externalTaskId,
-            CancellationToken cancellationToken = default)
-        {
-            var stream = new MemoryStream();
-            using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
-            {
-                using var writer = new StreamWriter(archive.CreateEntry("full.md").Open());
-                writer.Write("# Concurrency result");
-            }
-
-            stream.Position = 0;
-            return Task.FromResult(new ProviderResultContent(stream, "application/zip"));
-        }
+            CancellationToken cancellationToken = default) => Task.FromResult(CreateProviderResult());
 
         public Task TryCancelAsync(
             ProviderExecutionConfiguration configuration,
             string externalTaskId,
             CancellationToken cancellationToken = default) => Task.CompletedTask;
-
-        private static void InterlockedMax(ref int target, int value)
-        {
-            var current = Volatile.Read(ref target);
-            while (value > current)
-            {
-                var observed = Interlocked.CompareExchange(ref target, value, current);
-                if (observed == current)
-                {
-                    return;
-                }
-
-                current = observed;
-            }
-        }
     }
 }
