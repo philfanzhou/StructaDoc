@@ -10,48 +10,19 @@ public sealed class InnoDbMigrationPreflightTests
             requirement => requirement.MigrationSuffix == "_AddProviderConfigsAndParseCreation");
 
     [Theory]
-    [InlineData("20260805115926_AddProviderConfigsAndParseCreation")]
-    [InlineData("20260805115933_AddProviderConfigsAndParseCreation")]
-    public void Registry_matches_provider_specific_migration_ids(string migrationId)
+    [InlineData("20260805115926_AddProviderConfigsAndParseCreation", "parse_runs", "ux_parse_runs_idempotency")]
+    [InlineData("20260805115933_AddProviderConfigsAndParseCreation", "parse_runs", "ux_parse_runs_idempotency")]
+    [InlineData("20260830160429_MigrateDocumentCanonicalActorIdentity", "documents", "ix_documents_owner_created_at")]
+    [InlineData("20260830165343_MigrateAccessGrantCanonicalActorIdentity", "document_access_grants", "ux_document_access_grants_principal")]
+    [InlineData("20260830172615_MigrateParseRunCanonicalActorIdentity", "parse_runs", "ux_parse_runs_idempotency")]
+    public void Registry_matches_each_migration_to_its_table_and_index(
+        string migrationId, string expectedTable, string expectedIndex)
     {
         var match = Assert.Single(
             InnoDbIndexMigrationRegistry.FindPendingRequirements([migrationId]));
 
-        Assert.Equal("parse_runs", match.TableName);
-        Assert.Equal("ux_parse_runs_idempotency", match.IndexName);
-    }
-
-    [Theory]
-    [InlineData("20260830160429_MigrateDocumentCanonicalActorIdentity")]
-    public void Registry_matches_document_identity_migration_ids(string migrationId)
-    {
-        var match = Assert.Single(
-            InnoDbIndexMigrationRegistry.FindPendingRequirements([migrationId]));
-
-        Assert.Equal("documents", match.TableName);
-        Assert.Equal("ix_documents_owner_created_at", match.IndexName);
-    }
-
-    [Theory]
-    [InlineData("20260830165343_MigrateAccessGrantCanonicalActorIdentity")]
-    public void Registry_matches_access_grant_identity_migration_ids(string migrationId)
-    {
-        var match = Assert.Single(
-            InnoDbIndexMigrationRegistry.FindPendingRequirements([migrationId]));
-
-        Assert.Equal("document_access_grants", match.TableName);
-        Assert.Equal("ux_document_access_grants_principal", match.IndexName);
-    }
-
-    [Theory]
-    [InlineData("20260830172615_MigrateParseRunCanonicalActorIdentity")]
-    public void Registry_matches_parse_run_identity_migration_ids(string migrationId)
-    {
-        var match = Assert.Single(
-            InnoDbIndexMigrationRegistry.FindPendingRequirements([migrationId]));
-
-        Assert.Equal("parse_runs", match.TableName);
-        Assert.Equal("ux_parse_runs_idempotency", match.IndexName);
+        Assert.Equal(expectedTable, match.TableName);
+        Assert.Equal(expectedIndex, match.IndexName);
     }
 
     [Fact]
