@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
 
 const administratorUsername = process.env.STRUCTADOC_E2E_ADMIN_USERNAME ?? 'structadoc-admin'
 const administratorPassword = process.env.STRUCTADOC_E2E_ADMIN_PASSWORD ?? 'StructaDoc-E2E-Password'
@@ -882,6 +883,7 @@ test('administrator can use the document workspace and administration area', asy
   const providerName = `Contract provider ${stamp}`
   const correctedName = `Corrected provider ${stamp}`
   const fileName = `e2e-sample-${stamp}.pdf`
+  const original = Buffer.from('%PDF-1.4\n% StructaDoc browser contract sample\n%%EOF\n')
 
   // The workspace and the administration area are distinct routes of one Host, and both send an
   // unauthenticated visitor to their own sign-in page.
@@ -965,13 +967,15 @@ test('administrator can use the document workspace and administration area', asy
   await page.locator('input[type="file"]').setInputFiles({
     name: fileName,
     mimeType: 'application/pdf',
-    buffer: Buffer.from('%PDF-1.4\n% StructaDoc browser contract sample\n%%EOF\n'),
+    buffer: original,
   })
   await expect(page.getByText(fileName, { exact: true })).toBeVisible()
 
   // Starting a parse names no Provider, so this only works because the default set above is in
   // force. It is the step that fails when a deployment has configuration but no default.
   await page.getByText(fileName, { exact: true }).click()
+  const contentPath = await page.getByRole('link', { name: '下载原文' }).getAttribute('href')
+  const documentId = contentPath!.split('/').at(-2)!
   await page.getByRole('button', { name: '开始新解析' }).click()
   const runStatus = page.locator('.run-list .status').first()
   await expect(runStatus).toBeVisible()
@@ -1006,6 +1010,14 @@ test('administrator can use the document workspace and administration area', asy
   // client-side routes rather than only for `/`.
   await page.goto('/admin')
   await expect(page.getByText('ADMINISTRATION', { exact: true })).toBeVisible()
+
+  await page.getByLabel('文档 ID', { exact: true }).fill(documentId)
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: '下载原件', exact: true }).click(),
+  ])
+  expect(download.suggestedFilename()).toBe(fileName)
+  expect(await readFile((await download.path())!)).toEqual(original)
 
   // A configuration that has been used keeps its parse history, so it is disabled rather than
   // deleted. Both answers have to reach the administrator rather than fail silently.
