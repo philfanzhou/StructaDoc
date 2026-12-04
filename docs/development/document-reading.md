@@ -15,6 +15,8 @@ Document reads require one of:
 
 ## Endpoints
 
+On the administration page (`/admin`), enter a document UUID to download its original upload. The form uses the same authenticated content endpoint as the download link in the workspace.
+
 | Method | Path | Behavior |
 |---|---|---|
 | `GET` | `/api/v1/documents?limit=50&cursor=...` | Lists visible documents in descending creation/ID order |

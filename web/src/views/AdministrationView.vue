@@ -6,6 +6,7 @@ import { message } from '../messages'
 const providers = ref<any[]>([])
 const clients = ref<any[]>([])
 const administrators = ref<any[]>([])
+const sourceDocumentId = ref('')
 // The service accepts a closed set of Provider types, so this is a choice rather than something to
 // spell. A typed one would only ever come back as an English validation error.
 const providerTypes = [
@@ -561,6 +562,13 @@ onMounted(() => load())
   <div v-if="restartPending" class="notice-banner"><div>部分设置需重启服务后才会生效。</div><button :disabled="restarting" @click="restart">{{ restarting ? '正在重启…' : '立即重启' }}</button></div>
 
   <div class="admin-grid">
+    <section class="panel admin-card wide-card">
+      <h2>下载文档原件</h2>
+      <form class="form-grid" :action="`/api/v1/documents/${encodeURIComponent(sourceDocumentId)}/content`" method="get">
+        <label>文档 ID<input v-model.trim="sourceDocumentId" required pattern="[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" spellcheck="false"></label>
+        <button type="submit" class="primary">下载原件</button>
+      </form>
+    </section>
     <div class="section-band wide-card"><span class="band-label required">必须配置</span><p>不配置这一项，工作台的“开始新解析”只会失败。</p></div>
 
     <section class="panel admin-card wide-card">
