@@ -201,6 +201,18 @@ public static class ImageRecognizeEndpoints
                 exception.Message);
         }
 
+        if (exception.ErrorCode == LayoutDetectionRequest.InputTooLargeErrorCode)
+        {
+            return RecognitionOutcome.FromProblem(
+                StatusCodes.Status413PayloadTooLarge, "recognition-input-too-large", exception.Message);
+        }
+
+        if (exception.ErrorCode == LayoutDetectionRequest.InvalidImageErrorCode)
+        {
+            return RecognitionOutcome.FromProblem(
+                StatusCodes.Status400BadRequest, "recognition-request-invalid", exception.Message);
+        }
+
         return exception.Category switch
         {
             // Malformed, incompatible, or oversized backend output, or a refused extraction:

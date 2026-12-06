@@ -390,6 +390,10 @@ public sealed class LayoutDetectEndpointTests
 
     [Theory]
     [InlineData("mineru-layout-timeout", ProviderFailureCategory.Transient, HttpStatusCode.GatewayTimeout, "layout-timeout")]
+    [InlineData(LayoutDetectionRequest.InputTooLargeErrorCode, ProviderFailureCategory.Input,
+        HttpStatusCode.RequestEntityTooLarge, "layout-input-too-large")]
+    [InlineData(LayoutDetectionRequest.InvalidImageErrorCode, ProviderFailureCategory.Input,
+        HttpStatusCode.BadRequest, "layout-request-invalid")]
     [InlineData(
             "mineru-layout-network-error",
             ProviderFailureCategory.Transient,

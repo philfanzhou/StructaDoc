@@ -155,13 +155,15 @@ internal sealed class MinerUCloudImageExchange
         {
             using var exchange = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             exchange.CancelAfter(deadline);
-            var stage = "batch-submission";
+            var stage = "image-preparation";
             try
             {
-                var (batchId, uploadUri) = await SubmitBatchAsync(cloud, request, exchange.Token);
+                var upload = MinerUCloudImageUpload.Prepare(request, exchange.Token);
+                stage = "batch-submission";
+                var (batchId, uploadUri) = await SubmitBatchAsync(cloud, upload.MediaType, exchange.Token);
                 var resultUri = await DriveToCompletionAsync(
                     cloud,
-                    request,
+                    upload.Bytes,
                     batchId,
                     uploadUri,
                     current => stage = current,
@@ -194,7 +196,7 @@ internal sealed class MinerUCloudImageExchange
     /// </summary>
     private async Task<(string BatchId, Uri UploadUri)> SubmitBatchAsync(
         ProviderExecutionConfiguration cloud,
-        LayoutDetectionRequest request,
+        string mediaType,
         CancellationToken exchangeToken)
     {
         var operation = mode.Operation("submit");
@@ -203,7 +205,7 @@ internal sealed class MinerUCloudImageExchange
         // pipeline actually runs (the observed answer executed recognition regardless of them).
         var file = new Dictionary<string, object>
         {
-            ["name"] = FileNameFor(request.MediaType),
+            ["name"] = FileNameFor(mediaType),
             ["data_id"] = Guid.NewGuid().ToString("N"),
             ["is_ocr"] = mode.IsOcr,
         };
@@ -252,28 +254,31 @@ internal sealed class MinerUCloudImageExchange
     }
 
     /// <summary>
-    /// Uploads while the cloud still waits for the file, then polls within the overall deadline
+    /// Uploads once when the cloud asks for the file, then polls within the overall deadline
     /// until the extraction finishes and hands back the signed result URL.
     /// </summary>
     private async Task<Uri> DriveToCompletionAsync(
         ProviderExecutionConfiguration cloud,
-        LayoutDetectionRequest request,
+        ReadOnlyMemory<byte> bytes,
         string batchId,
         Uri uploadUri,
         Action<string> setStage,
         CancellationToken exchangeToken)
     {
+        var uploaded = false;
         while (true)
         {
             setStage("cloud-status-poll");
             var (state, fullZipUrl) = await GetBatchStateAsync(cloud, batchId, exchangeToken);
             switch (state)
             {
-                case "waiting-file":
+                case "waiting-file" when !uploaded:
                     setStage("image-upload");
-                    await UploadAsync(request, uploadUri, exchangeToken);
+                    await UploadAsync(bytes, uploadUri, exchangeToken);
+                    uploaded = true;
                     break;
 
+                case "waiting-file":
                 case "pending":
                 case "converting":
                 case "running":
@@ -333,8 +338,16 @@ internal sealed class MinerUCloudImageExchange
         }
 
         var result = extractResults[0];
+        var state = MinerUHttpProtocol.ReadRequiredCloudString(result, "state", operation);
+        if (state == "failed" && result.TryGetProperty("err_msg", out var error)
+            && error.ValueKind == JsonValueKind.String
+            && error.GetString()!.StartsWith("file size exceeds limit (10MB)", StringComparison.OrdinalIgnoreCase))
+        {
+            throw MinerUCloudImageUpload.SizeLimitExceeded();
+        }
+
         return (
-            MinerUHttpProtocol.ReadRequiredCloudString(result, "state", operation),
+            state,
             result.TryGetProperty("full_zip_url", out var url)
                 && url.ValueKind == JsonValueKind.String
                     ? url.GetString()
@@ -346,14 +359,14 @@ internal sealed class MinerUCloudImageExchange
     /// no Provider credential, no Content-Type, through the dedicated SSRF-guarded client.
     /// </summary>
     private async Task UploadAsync(
-        LayoutDetectionRequest request,
+        ReadOnlyMemory<byte> bytes,
         Uri uploadUri,
         CancellationToken exchangeToken)
     {
         var operation = mode.Operation("upload");
         using var message = new HttpRequestMessage(HttpMethod.Put, uploadUri);
-        var content = new ByteArrayContent(request.Image.ToArray());
-        content.Headers.ContentLength = request.Image.Length;
+        var content = new ReadOnlyMemoryContent(bytes);
+        content.Headers.ContentLength = bytes.Length;
         message.Content = content;
 
         using var response = await MinerUHttpProtocol.SendAsync(
@@ -362,6 +375,11 @@ internal sealed class MinerUCloudImageExchange
             HttpCompletionOption.ResponseHeadersRead,
             operation,
             exchangeToken);
+        if (response.StatusCode == System.Net.HttpStatusCode.RequestEntityTooLarge)
+        {
+            throw MinerUCloudImageUpload.SizeLimitExceeded();
+        }
+
         MinerUHttpProtocol.EnsureSuccess(response, operation, ProviderFailureCategory.Permanent);
     }
 

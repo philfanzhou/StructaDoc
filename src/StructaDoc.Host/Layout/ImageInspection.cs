@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using StructaDoc.Application.Providers;
 
 namespace StructaDoc.Host.Layout;
 
@@ -51,13 +52,13 @@ internal sealed record ImageInspection(
     /// The per-dimension bound. No legitimate page image approaches it; it exists so a
     /// syntactically valid header cannot describe a degenerate image.
     /// </summary>
-    public const int MaximumDimensionPixels = 32_000;
+    public const int MaximumDimensionPixels = LayoutDetectionRequest.MaximumDimensionPixels;
 
     /// <summary>
     /// The total-pixel bound across both dimensions, checked against the orientation-adjusted
     /// size the image actually presents.
     /// </summary>
-    public const long MaximumTotalPixels = 100_000_000;
+    public const long MaximumTotalPixels = LayoutDetectionRequest.MaximumTotalPixels;
 
     public const string JpegMediaType = "image/jpeg";
     public const string PngMediaType = "image/png";
