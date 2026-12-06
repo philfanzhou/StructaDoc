@@ -72,7 +72,10 @@ PNG in the `file` multipart field. The endpoint, not the contract, owns what rea
   layout-media-type-unsupported` for anything else or for a declared type that contradicts it),
   and the header dimensions plus EXIF orientation are bounded by fixed constants — 32,000 pixels
   per dimension and 100,000,000 pixels in total, checked against the orientation-adjusted size —
-  with no settings keys involved.
+  with no settings keys involved. The MinerU Cloud backend also enforces its 10 MB upload limit.
+  It re-encodes larger inputs once at the original resolution. A JPEG that still exceeds the
+  limit, or a cloud size refusal, answers `413 layout-input-too-large`. An oversized source
+  that cannot be decoded for conversion answers `400 layout-request-invalid`.
 - Overload and the deadline: a fixed in-flight cap rejects excess layout requests with `429` plus a short
   `Retry-After` before execution begins (the adapters' own semaphores remain the only queue), and the deadline is the caller's cancellation plus the selected backend's bound — the runtime's
   `LayoutRuntime:Timeout` or the cloud route's fixed overall deadline. There is no second endpoint timer.

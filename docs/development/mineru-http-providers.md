@@ -137,7 +137,8 @@ the persistent orchestration:
    Run to name it after; the identifier lives in request memory only). The submission asks for
    the least work — `is_ocr=false`, `enable_table=false`, `enable_formula=false` — but the
    service runs its full extraction pipeline regardless, and nothing here promises otherwise.
-3. A `waiting-file` state performs the signed `PUT` of the image under the signed-transfer rules:
+3. The first `waiting-file` state triggers the signed `PUT`. Later polls can still report
+   `waiting-file` while the cloud registers the upload. The signed transfer uses
    no Provider credential, no Content-Type, through the dedicated SSRF-guarded client.
 4. `GET /api/v4/extract-results/batch/{batchId}` polls at a one-second cadence inside the single
    overall deadline (120 seconds) that covers submission, upload, polling, download, and
@@ -145,6 +146,15 @@ the persistent orchestration:
    surfaces as the stable `mineru-layout-timeout` (the endpoint's `504 layout-timeout`).
 5. The result ZIP downloads into one bounded in-memory buffer (64 MiB; no temporary file exists
    on the path), and its `layout.json` is reduced to the public layout contract.
+
+Before allocating a batch, the adapter checks the upload against the cloud's 10 MB
+(10,000,000 bytes) single-image limit. Files at or below the limit pass through byte for byte.
+For a larger JPEG or PNG, the adapter encodes one in-memory JPEG at quality 95 with 4:4:4
+sampling, keeping stored pixel dimensions and the inspected EXIF orientation. Transparent
+pixels are composited onto white. If the JPEG still exceeds the limit, the adapter makes no
+cloud request. Both that case and a cloud file-size refusal return HTTP 413 with
+`layout-input-too-large` or `recognition-input-too-large`. Retrying the same image will not help.
+The local layout runtime and document Parse Runs use their existing upload paths.
 
 Geometry reduction follows the format's own frame. `layout.json` is the cloud's middle JSON: one
 page whose `page_size` is the orientation-applied frame the cloud worked in, whose main blocks

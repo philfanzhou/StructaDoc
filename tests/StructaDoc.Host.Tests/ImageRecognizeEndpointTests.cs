@@ -185,6 +185,10 @@ public sealed class ImageRecognizeEndpointTests
     }
 
     [Theory]
+    [InlineData(LayoutDetectionRequest.InputTooLargeErrorCode, ProviderFailureCategory.Input,
+        HttpStatusCode.RequestEntityTooLarge, "recognition-input-too-large")]
+    [InlineData(LayoutDetectionRequest.InvalidImageErrorCode, ProviderFailureCategory.Input,
+        HttpStatusCode.BadRequest, "recognition-request-invalid")]
     [InlineData(
             "mineru-recognition-timeout",
             ProviderFailureCategory.Transient,

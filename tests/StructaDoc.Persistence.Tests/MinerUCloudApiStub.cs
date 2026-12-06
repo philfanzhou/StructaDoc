@@ -73,6 +73,8 @@ internal sealed class CloudApiStub : HttpMessageHandler
 
     public Dictionary<string, HttpStatusCode> FailLeg { get; } = [];
 
+    public string? ErrorMessage { get; init; }
+
     public string? BatchResponse { get; init; }
 
     public IReadOnlyList<string> PollStates { get; init; } = ["waiting-file", "done"];
@@ -171,7 +173,7 @@ internal sealed class CloudApiStub : HttpMessageHandler
                 ? "{\"code\": 0, \"data\": {\"extract_result\": [{\"file_name\": \"page.png\", "
                     + "\"state\": \"done\", \"full_zip_url\": \"" + ResultUrl + "\"}]}}"
                 : "{\"code\": 0, \"data\": {\"extract_result\": [{\"file_name\": \"page.png\", "
-                    + "\"state\": \"" + state + "\"}]}}";
+                    + "\"state\": \"" + state + "\", \"err_msg\": " + System.Text.Json.JsonSerializer.Serialize(ErrorMessage) + "}]}}";
             return JsonResponse(HttpStatusCode.OK, payload);
         }
 

@@ -22,6 +22,11 @@ namespace StructaDoc.Application.Providers;
 /// </summary>
 public sealed record LayoutDetectionRequest
 {
+    public const string InputTooLargeErrorCode = "image-input-too-large";
+    public const string InvalidImageErrorCode = "image-input-invalid";
+    public const int MaximumDimensionPixels = 32_000;
+    public const long MaximumTotalPixels = 100_000_000;
+
     /// <summary>
     /// The request carries one page image in bounded request-scoped memory. The bound is the
     /// contract's own defence-in-depth on top of the endpoint's request limits: it caps what one

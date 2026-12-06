@@ -1,7 +1,9 @@
 using System.Net;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using SkiaSharp;
 using StructaDoc.Adapters.Persistence.Providers;
 using StructaDoc.Adapters.Providers;
 using StructaDoc.Application.Providers;
@@ -25,6 +27,119 @@ public sealed class MinerUCloudLayoutDetectionProviderTests
     private const string UploadUrl = CloudApiStub.UploadUrl;
 
     private const string ResultUrl = CloudApiStub.ResultUrl;
+
+    [Fact]
+    public async Task A_file_at_the_cloud_limit_is_uploaded_byte_for_byte()
+    {
+        var cloud = new CloudApiStub();
+        var original = new byte[10_000_000];
+        original[^1] = 0x5a;
+        await ConfiguredProvider(cloud).DetectLayoutAsync(UprightRequest(original), TestContext.Current.CancellationToken);
+
+        var uploaded = cloud.Requests.Single(call => call.Method == "PUT");
+        Assert.True(original.AsSpan().SequenceEqual(uploaded.Body));
+        using var batch = JsonDocument.Parse(cloud.Requests[0].Body!);
+        Assert.Equal("page.png", batch.RootElement.GetProperty("files")[0].GetProperty("name").GetString());
+    }
+
+    [Theory]
+    [InlineData("image/png", null)]
+    [InlineData("image/jpeg", 2)]
+    [InlineData("image/jpeg", 3)]
+    [InlineData("image/jpeg", 4)]
+    [InlineData("image/jpeg", 5)]
+    [InlineData("image/jpeg", 6)]
+    [InlineData("image/jpeg", 7)]
+    [InlineData("image/jpeg", 8)]
+    public async Task Oversized_images_use_a_full_resolution_JPEG_in_the_original_frame(string mediaType, int? orientation)
+    {
+        var cloud = new CloudApiStub();
+        var width = orientation >= 5 ? 175 : 124;
+        var height = orientation >= 5 ? 124 : 175;
+        using var bitmap = new SKBitmap(width, height);
+        bitmap.Erase(mediaType == "image/png" ? SKColors.Transparent : SKColors.White);
+        bitmap.Erase(SKColors.Red, new SKRectI(0, 0, 32, 32));
+        using var source = bitmap.Encode(mediaType == "image/png" ? SKEncodedImageFormat.Png : SKEncodedImageFormat.Jpeg, 95);
+        var bytes = source.ToArray();
+        Array.Resize(ref bytes, 10_000_001);
+
+        var result = await ConfiguredProvider(cloud).DetectLayoutAsync(
+            new LayoutDetectionRequest(bytes, mediaType, width, height, orientation), TestContext.Current.CancellationToken);
+
+        using var batch = JsonDocument.Parse(cloud.Requests[0].Body!);
+        Assert.Equal("page.jpg", batch.RootElement.GetProperty("files")[0].GetProperty("name").GetString());
+        var uploaded = cloud.Requests.Single(call => call.Method == "PUT").Body!;
+        Assert.InRange(uploaded.Length, 1, 10_000_000);
+        using var data = SKData.CreateCopy(uploaded);
+        using var codec = SKCodec.Create(data);
+        Assert.Equal(SKEncodedImageFormat.Jpeg, codec.EncodedFormat);
+        Assert.Equal((width, height), (codec.Info.Width, codec.Info.Height));
+        Assert.Equal(orientation ?? 1, (int)codec.EncodedOrigin);
+        using var decoded = SKBitmap.Decode(codec);
+        Assert.True(decoded.GetPixel(8, 8).Red > 245 && decoded.GetPixel(8, 8).Green < 10);
+        Assert.True(decoded.GetPixel(64, 64).Green > 245);
+        Assert.Equal((width, height), (result.SourceImageWidth, result.SourceImageHeight));
+    }
+
+    [Fact]
+    public async Task A_JPEG_that_still_exceeds_the_limit_fails_before_allocating_a_batch()
+    {
+        const int width = 3000;
+        const int height = 2000;
+        var noise = new byte[width * height * 4];
+        new Random(42).NextBytes(noise);
+        for (var alpha = 3; alpha < noise.Length; alpha += 4)
+        {
+            noise[alpha] = 255;
+        }
+
+        using var bitmap = new SKBitmap(width, height, SKColorType.Bgra8888, SKAlphaType.Opaque);
+        Marshal.Copy(noise, 0, bitmap.GetPixels(), noise.Length);
+        using var png = bitmap.Encode(SKEncodedImageFormat.Png, 100);
+        Assert.InRange(png.Size, 10_000_001, LayoutDetectionRequest.MaximumImageBytes);
+        var cloud = new CloudApiStub();
+        var exception = await Assert.ThrowsAsync<ProviderException>(() => ConfiguredProvider(cloud).DetectLayoutAsync(
+            new LayoutDetectionRequest(png.ToArray(), "image/png", width, height, null), TestContext.Current.CancellationToken));
+
+        Assert.Equal(LayoutDetectionRequest.InputTooLargeErrorCode, exception.ErrorCode);
+        Assert.Contains("10 MB", exception.Message);
+        Assert.False(exception.Retryable);
+        Assert.Empty(cloud.Requests);
+    }
+
+    [Fact]
+    public async Task An_unreadable_oversized_image_fails_before_submission()
+    {
+        var cloud = new CloudApiStub();
+        var exception = await Assert.ThrowsAsync<ProviderException>(() => ConfiguredProvider(cloud).DetectLayoutAsync(
+            UprightRequest(new byte[10_000_001]), TestContext.Current.CancellationToken));
+        Assert.Equal(LayoutDetectionRequest.InvalidImageErrorCode, exception.ErrorCode);
+        Assert.False(exception.Retryable);
+        Assert.Empty(cloud.Requests);
+    }
+
+    [Fact]
+    public async Task A_size_refusal_on_the_signed_upload_stops_the_exchange()
+    {
+        var cloud = new CloudApiStub();
+        cloud.FailLeg["upload"] = HttpStatusCode.RequestEntityTooLarge;
+        var exception = await Assert.ThrowsAsync<ProviderException>(() => ConfiguredProvider(cloud).DetectLayoutAsync(
+            UprightRequest("image"u8.ToArray()), TestContext.Current.CancellationToken));
+        Assert.Equal(LayoutDetectionRequest.InputTooLargeErrorCode, exception.ErrorCode);
+        Assert.False(exception.Retryable);
+        Assert.Equal(["POST", "GET", "PUT"], cloud.Requests.Select(call => call.Method));
+    }
+
+    [Fact]
+    public async Task A_cloud_size_refusal_is_a_non_retryable_input_error()
+    {
+        var cloud = new CloudApiStub { PollStates = ["failed"], ErrorMessage = "file size exceeds limit (10MB), please choose a smaller file" };
+        var exception = await Assert.ThrowsAsync<ProviderException>(() => ConfiguredProvider(cloud).DetectLayoutAsync(
+            UprightRequest("image"u8.ToArray()), TestContext.Current.CancellationToken));
+        Assert.Equal(LayoutDetectionRequest.InputTooLargeErrorCode, exception.ErrorCode);
+        Assert.False(exception.Retryable);
+        Assert.Equal(["POST", "GET"], cloud.Requests.Select(call => call.Method));
+    }
 
     [Fact]
     public async Task The_exchange_uses_the_official_protocol_and_maps_the_observed_result()
@@ -215,7 +330,7 @@ public sealed class MinerUCloudLayoutDetectionProviderTests
     {
         var cloud = new CloudApiStub
         {
-            PollStates = ["waiting-file", "pending", "converting", "running", "done"],
+            PollStates = ["waiting-file", "waiting-file", "pending", "converting", "running", "done"],
         };
         var provider = ConfiguredProvider(cloud);
 
@@ -224,10 +339,9 @@ public sealed class MinerUCloudLayoutDetectionProviderTests
             TestContext.Current.CancellationToken);
 
         Assert.Equal(8, result.Regions.Count);
-        // Exactly one upload ever: the four later polls never re-sent the file, and the state
-        // sequence was observed by five polls in total.
+        // A stale waiting-file poll after the successful PUT must not send the file again.
         Assert.Equal(1, cloud.Requests.Count(request => request.Uri.AbsoluteUri == UploadUrl));
-        Assert.Equal(5, cloud.Requests.Count(request => request.Uri.AbsoluteUri == StatusRoute));
+        Assert.Equal(6, cloud.Requests.Count(request => request.Uri.AbsoluteUri == StatusRoute));
     }
 
     [Fact]

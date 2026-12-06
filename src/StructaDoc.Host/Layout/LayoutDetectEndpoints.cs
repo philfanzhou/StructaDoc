@@ -204,6 +204,18 @@ public static class LayoutDetectEndpoints
             { TimeoutStage = exception.FailureStage };
         }
 
+        if (exception.ErrorCode == LayoutDetectionRequest.InputTooLargeErrorCode)
+        {
+            return LayoutOutcome.FromProblem(
+                StatusCodes.Status413PayloadTooLarge, "layout-input-too-large", exception.Message);
+        }
+
+        if (exception.ErrorCode == LayoutDetectionRequest.InvalidImageErrorCode)
+        {
+            return LayoutOutcome.FromProblem(
+                StatusCodes.Status400BadRequest, "layout-request-invalid", exception.Message);
+        }
+
         return exception.Category switch
         {
             // Malformed or oversized runtime output: retrying the same request will not help,
