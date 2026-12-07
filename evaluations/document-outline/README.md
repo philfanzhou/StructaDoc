@@ -10,7 +10,10 @@ The measured host is Apple Silicon macOS with 16 GiB memory. Use Python 3.12
 and an isolated virtual environment on that platform to reproduce the MLX engine.
 The full lock includes macOS-only MLX packages; it is not a portable Linux lock. These are evaluation-only
 dependencies; none enters the StructaDoc runtime image. The checked-in lock lists
-the actual installed versions. Model downloads and outputs must stay outside Git.
+the actual installed versions, except that pypdf, filelock, setuptools, soupsieve and
+opentelemetry-api were later raised to their security-patched releases; the recorded
+results were produced with the earlier versions in the Git history. transformers stays
+on 4.57.6 because `mineru` 3.4.5 requires `transformers<5`. Model downloads and outputs must stay outside Git.
 On the measured host, only one conversion/model/build ran at once under the
 work-cycle resource queue; use an equally exclusive memory budget on a 16 GiB host.
 
