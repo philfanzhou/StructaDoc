@@ -8,7 +8,23 @@ namespace StructaDoc.Adapters.Providers;
 
 internal static class MinerUHttpProtocol
 {
+    /// <summary>The bound on one JSON response body.</summary>
     private const int MaximumJsonBytes = 1024 * 1024;
+
+    /// <summary>The buffer size one JSON response is copied into memory with.</summary>
+    private const int ReadBufferSize = 16 * 1024;
+
+    /// <summary>The bound on the Provider's external task identifier.</summary>
+    private const int MaximumExternalTaskIdLength = 512;
+
+    /// <summary>The bound on the source file name submitted to a Provider.</summary>
+    private const int MaximumFileNameLength = 255;
+
+    /// <summary>The bound on the length of one signed transfer URL.</summary>
+    private const int MaximumSignedUriLength = 4096;
+
+    /// <summary>The only port a signed transfer destination may be reached on.</summary>
+    private const int SignedTransferPort = 443;
 
     public static void ValidateConfiguration(
         ProviderExecutionConfiguration configuration,
@@ -81,7 +97,7 @@ internal static class MinerUHttpProtocol
     public static string ValidateExternalTaskId(string externalTaskId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(externalTaskId);
-        if (externalTaskId.Length > 512
+        if (externalTaskId.Length > MaximumExternalTaskIdLength
             || !string.Equals(externalTaskId, externalTaskId.Trim(), StringComparison.Ordinal)
             || externalTaskId.Any(char.IsControl))
         {
@@ -97,7 +113,7 @@ internal static class MinerUHttpProtocol
     public static string ValidateFileName(string fileName)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
-        if (fileName.Length > 255
+        if (fileName.Length > MaximumFileNameLength
             || fileName is "." or ".."
             || !string.Equals(fileName, fileName.Trim(), StringComparison.Ordinal)
             || fileName.Any(char.IsControl)
@@ -265,7 +281,7 @@ internal static class MinerUHttpProtocol
         {
             await using var content = await response.Content.ReadAsStreamAsync(cancellationToken);
             using var buffer = new MemoryStream();
-            var rented = ArrayPool<byte>.Shared.Rent(16 * 1024);
+            var rented = ArrayPool<byte>.Shared.Rent(ReadBufferSize);
             try
             {
                 while (true)
@@ -324,10 +340,10 @@ internal static class MinerUHttpProtocol
     {
         if (!Uri.TryCreate(value, UriKind.Absolute, out var uri)
             || uri.Scheme != Uri.UriSchemeHttps
-            || uri.Port != 443
+            || uri.Port != SignedTransferPort
             || !string.IsNullOrEmpty(uri.UserInfo)
             || !string.IsNullOrEmpty(uri.Fragment)
-            || uri.AbsoluteUri.Length > 4096)
+            || uri.AbsoluteUri.Length > MaximumSignedUriLength)
         {
             throw new ProviderException(
                 $"mineru-{operation}-url-invalid",
