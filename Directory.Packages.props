@@ -25,7 +25,10 @@
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.13" />
     <PackageVersion Include="Microsoft.Extensions.Configuration.CommandLine" Version="10.0.11" />
     <PackageVersion Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="10.0.11" />
-    <PackageVersion Include="Microsoft.Extensions.Identity.Core" Version="10.0.11" />
+    <!-- Pinned at 10.0.16, the first patch outside the ranges named by the NuGet audit advisories
+         GHSA-47j5-f64q-w7xc (CVE-2026-136581) and GHSA-fq9x-gv3c-8fxr (CVE-2026-133289). The
+         other 10.0.11 entries in this file carry no advisory and stay where they are. -->
+    <PackageVersion Include="Microsoft.Extensions.Identity.Core" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Testing.Extensions.TrxReport" Version="2.3.3" />
     <PackageVersion Include="Microting.EntityFrameworkCore.MySql" Version="10.0.10" />
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
@@ -67,6 +70,13 @@
     <PackageVersion Include="Serilog" Version="4.4.0" />
     <PackageVersion Include="Serilog.Extensions.Logging" Version="10.0.0" />
     <PackageVersion Include="Serilog.Sinks.Console" Version="6.1.1" />
+    <!-- A transitive security pin, not a direct dependency: no project references this package.
+         Microsoft.AspNetCore.Authentication.OpenIdConnect 10.0.11 pulls
+         Microsoft.IdentityModel.Tokens 8.19.2, which asks for Microsoft.Bcl.Cryptography 10.0.2.
+         That version sits inside the range named by the NuGet audit advisory GHSA-jhxf-6qff-p2jg
+         (CVE-2026-128145). Central transitive pinning lifts every path to 10.0.16, the first
+         version outside the affected range. -->
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
     <!-- Transitive security pins, not direct dependencies: neither package is referenced by any
          project. PDFsharp 6.2.4 still asks for System.Security.Cryptography.Pkcs 8.0.1, and
          ServiceMantle.Persistence.Relational pulls Microsoft.AspNetCore.DataProtection 10.0.11,
