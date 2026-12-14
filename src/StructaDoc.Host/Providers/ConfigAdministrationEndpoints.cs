@@ -173,10 +173,7 @@ public static class ConfigAdministrationEndpoints
         return result.Status switch
         {
             ProviderConfigMutationStatus.Succeeded => Results.Ok(ToResponse(result.Config!)),
-            ProviderConfigMutationStatus.NotFound => Results.Problem(
-                statusCode: StatusCodes.Status404NotFound,
-                title: "Provider Config not found",
-                detail: $"Provider Config '{id:D}' does not exist."),
+            ProviderConfigMutationStatus.NotFound => ProviderConfigNotFound(id),
             _ => Conflict(),
         };
     }
@@ -200,10 +197,7 @@ public static class ConfigAdministrationEndpoints
         {
             ProviderConfigDeletionStatus.Deleted => Results.NoContent(),
 
-            ProviderConfigDeletionStatus.NotFound => Results.Problem(
-                statusCode: StatusCodes.Status404NotFound,
-                title: "Provider Config not found",
-                detail: $"Provider Config '{id:D}' does not exist."),
+            ProviderConfigDeletionStatus.NotFound => ProviderConfigNotFound(id),
 
             ProviderConfigDeletionStatus.ReferencedByActiveParseRun => Results.Problem(
                 statusCode: StatusCodes.Status409Conflict,
@@ -324,6 +318,11 @@ public static class ConfigAdministrationEndpoints
         config.HasCredential,
         config.CreatedAtUtc,
         config.UpdatedAtUtc);
+
+    private static IResult ProviderConfigNotFound(Guid id) => Results.Problem(
+        statusCode: StatusCodes.Status404NotFound,
+        title: "Provider Config not found",
+        detail: $"Provider Config '{id:D}' does not exist.");
 
     private static IResult Conflict() => Results.Problem(
         statusCode: StatusCodes.Status409Conflict,
