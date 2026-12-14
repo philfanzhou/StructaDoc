@@ -50,10 +50,8 @@ internal sealed class ArchiveReadSession : IAsyncDisposable
             }
             else if (content.Length != storedArchive.SizeBytes)
             {
-                throw Failure(
-                    "provider-result-archive-changed",
-                    "The stored Provider result size changed after intake.",
-                    ProviderFailureCategory.Security);
+                throw ArchiveChanged(
+                    "The stored Provider result size changed after intake.");
             }
 
             content.Seek(0, SeekOrigin.Begin);
@@ -85,10 +83,8 @@ internal sealed class ArchiveReadSession : IAsyncDisposable
     {
         if (archive.Entries.Count != manifest.Count)
         {
-            throw Failure(
-                "provider-result-archive-changed",
-                "The stored Provider result entries changed after intake.",
-                ProviderFailureCategory.Security);
+            throw ArchiveChanged(
+                "The stored Provider result entries changed after intake.");
         }
 
         var expectedEntries = new Dictionary<string, ArchiveEntry>(
@@ -99,10 +95,8 @@ internal sealed class ArchiveReadSession : IAsyncDisposable
                 || !IsSafePath(entry.Path)
                 || !expectedEntries.TryAdd(entry.Path, entry))
             {
-                throw Failure(
-                    "provider-result-archive-changed",
-                    "The validated Provider result manifest is inconsistent.",
-                    ProviderFailureCategory.Security);
+                throw ArchiveChanged(
+                    "The validated Provider result manifest is inconsistent.");
             }
         }
 
@@ -116,10 +110,8 @@ internal sealed class ArchiveReadSession : IAsyncDisposable
                 || !actualEntries.TryAdd(path, entry)
                 || !expectedEntries.TryGetValue(path, out var expected))
             {
-                throw Failure(
-                    "provider-result-archive-changed",
-                    "The stored Provider result entries no longer match the validated manifest.",
-                    ProviderFailureCategory.Security);
+                throw ArchiveChanged(
+                    "The stored Provider result entries no longer match the validated manifest.");
             }
 
             var isDirectory = path.EndsWith("/", StringComparison.Ordinal);
@@ -127,10 +119,8 @@ internal sealed class ArchiveReadSession : IAsyncDisposable
                 || expected.SizeBytes != entry.Length
                 || expected.CompressedSizeBytes != entry.CompressedLength)
             {
-                throw Failure(
-                    "provider-result-archive-changed",
-                    "The stored Provider result entry metadata changed after intake.",
-                    ProviderFailureCategory.Security);
+                throw ArchiveChanged(
+                    "The stored Provider result entry metadata changed after intake.");
             }
         }
 
@@ -187,10 +177,8 @@ internal sealed class ArchiveReadSession : IAsyncDisposable
                 copiedBytes = checked(copiedBytes + bytesRead);
                 if (copiedBytes > expectedBytes)
                 {
-                    throw Failure(
-                        "provider-result-archive-changed",
-                        "The stored Provider result size changed after intake.",
-                        ProviderFailureCategory.Security);
+                    throw ArchiveChanged(
+                        "The stored Provider result size changed after intake.");
                 }
 
                 await temporary.WriteAsync(buffer.AsMemory(0, bytesRead), cancellationToken);
@@ -198,10 +186,8 @@ internal sealed class ArchiveReadSession : IAsyncDisposable
 
             if (copiedBytes != expectedBytes)
             {
-                throw Failure(
-                    "provider-result-archive-changed",
-                    "The stored Provider result size changed after intake.",
-                    ProviderFailureCategory.Security);
+                throw ArchiveChanged(
+                    "The stored Provider result size changed after intake.");
             }
 
             temporary.Seek(0, SeekOrigin.Begin);
@@ -218,10 +204,9 @@ internal sealed class ArchiveReadSession : IAsyncDisposable
         }
     }
 
-    private static ResultNormalizationException Failure(
-        string code,
-        string message,
-        ProviderFailureCategory category,
-        Exception? innerException = null) =>
-        new(code, message, category, innerException);
+    private static ResultNormalizationException ArchiveChanged(string message) =>
+        new(
+            "provider-result-archive-changed",
+            message,
+            ProviderFailureCategory.Security);
 }
