@@ -7,6 +7,10 @@ public sealed class MinerUCloudParseProvider(
     HttpClient providerApiClient,
     HttpClient signedTransferClient) : IParseProvider
 {
+    private const long MaximumFileBytes = 200L * 1024 * 1024;
+    private const int MaximumPages = 600;
+    private static readonly TimeSpan SuggestedPollDelay = TimeSpan.FromSeconds(5);
+
     private static readonly ProviderCapabilities Capabilities = new(
         [
             "application/pdf",
@@ -22,8 +26,8 @@ public sealed class MinerUCloudParseProvider(
             "application/vnd.openxmlformats-officedocument.presentationml.presentation",
             "text/html",
         ],
-        maxFileBytes: 200L * 1024 * 1024,
-        maxPages: 600,
+        maxFileBytes: MaximumFileBytes,
+        maxPages: MaximumPages,
         supportsCancellation: false);
 
     public string ProviderType => ProviderTypes.MinerUCloud;
@@ -170,7 +174,7 @@ public sealed class MinerUCloudParseProvider(
                     ProviderFailureCategory.Transient);
         }
 
-        return new ProviderSubmission(checkpoint.ExternalTaskId, TimeSpan.FromSeconds(5));
+        return new ProviderSubmission(checkpoint.ExternalTaskId, SuggestedPollDelay);
     }
 
     public async Task<ProviderTaskStatus> GetStatusAsync(
@@ -186,10 +190,10 @@ public sealed class MinerUCloudParseProvider(
         {
             "waiting-file" or "pending" => new ProviderTaskStatus(
                 ProviderTaskState.Queued,
-                SuggestedPollDelay: TimeSpan.FromSeconds(5)),
+                SuggestedPollDelay: SuggestedPollDelay),
             "converting" or "running" => new ProviderTaskStatus(
                 ProviderTaskState.Running,
-                SuggestedPollDelay: TimeSpan.FromSeconds(5)),
+                SuggestedPollDelay: SuggestedPollDelay),
             "done" => new ProviderTaskStatus(ProviderTaskState.Succeeded),
             "failed" => new ProviderTaskStatus(
                 ProviderTaskState.Failed,
@@ -199,7 +203,7 @@ public sealed class MinerUCloudParseProvider(
                 ProviderTaskState.Unknown,
                 "mineru-cloud-task-state-unknown",
                 "The MinerU Cloud task returned an unknown state.",
-                SuggestedPollDelay: TimeSpan.FromSeconds(5)),
+                SuggestedPollDelay: SuggestedPollDelay),
         };
     }
 
