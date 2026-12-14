@@ -128,21 +128,13 @@ public sealed class ParseRunExecutor(
                 }
                 catch (ProviderException exception) when (exception.Retryable)
                 {
-                    throw Failure(
-                        "provider-submission-outcome-unknown",
-                        "The Provider submission outcome is unknown and cannot be retried safely.",
-                        retryable: false,
-                        exception);
+                    throw UnknownSubmissionOutcome(exception);
                 }
                 catch (Exception exception) when (
                     exception is not ProviderException
                     && exception is not OperationCanceledException)
                 {
-                    throw Failure(
-                        "provider-submission-outcome-unknown",
-                        "The Provider submission outcome is unknown and cannot be retried safely.",
-                        retryable: false,
-                        exception);
+                    throw UnknownSubmissionOutcome(exception);
                 }
                 if (checkpoint is not null
                     && await session.TrySaveSubmissionCheckpointAsync(
@@ -166,22 +158,14 @@ public sealed class ParseRunExecutor(
                 catch (ProviderException exception) when (
                     checkpoint is null && exception.Retryable)
                 {
-                    throw Failure(
-                        "provider-submission-outcome-unknown",
-                        "The Provider submission outcome is unknown and cannot be retried safely.",
-                        retryable: false,
-                        exception);
+                    throw UnknownSubmissionOutcome(exception);
                 }
                 catch (Exception exception) when (
                     checkpoint is null
                     && exception is not ProviderException
                     && exception is not OperationCanceledException)
                 {
-                    throw Failure(
-                        "provider-submission-outcome-unknown",
-                        "The Provider submission outcome is unknown and cannot be retried safely.",
-                        retryable: false,
-                        exception);
+                    throw UnknownSubmissionOutcome(exception);
                 }
 
                 externalTaskId = ValidateSubmission(submission, checkpoint);
@@ -796,6 +780,18 @@ public sealed class ParseRunExecutor(
         bool retryable,
         Exception? innerException = null) =>
         new(errorCode, safeMessage, retryable, innerException);
+
+    /// <summary>
+    /// Submission failed without a durable checkpoint to fall back on: the Provider may or may not
+    /// have received the file, so a second attempt could submit the same document twice. Every such
+    /// exit reports the same non-retryable outcome.
+    /// </summary>
+    private static ExecutionFailureException UnknownSubmissionOutcome(Exception exception) =>
+        Failure(
+            "provider-submission-outcome-unknown",
+            "The Provider submission outcome is unknown and cannot be retried safely.",
+            retryable: false,
+            exception);
 
     private sealed class ExecutionFailureException(
         string errorCode,
