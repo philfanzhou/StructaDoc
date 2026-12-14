@@ -184,15 +184,20 @@ public static class AdministratorAccountEndpoints
         var currentId = CurrentAdministratorId(user);
         var administrators = await accounts.ListAsync(cancellationToken);
         return Results.Ok(administrators
-            .Select(account => new AdministratorAccountResponse(
-                account.Id,
-                account.Username,
-                account.DisplayName,
-                account.IsActive,
-                account.CreatedAtUtc,
-                account.LastLoginAtUtc,
-                account.Id == currentId))
+            .Select(account => ToResponse(account, account.Id == currentId))
             .ToArray());
+    }
+
+    private static AdministratorAccountResponse ToResponse(AdministratorAccountRecord account, bool isCurrent)
+    {
+        return new AdministratorAccountResponse(
+            account.Id,
+            account.Username,
+            account.DisplayName,
+            account.IsActive,
+            account.CreatedAtUtc,
+            account.LastLoginAtUtc,
+            isCurrent);
     }
 
     private static async Task<IResult> CreateAsync(
@@ -252,14 +257,7 @@ public static class AdministratorAccountEndpoints
 
         return Results.Created(
             $"/api/v1/admin/administrators/{account.Id:D}",
-            new AdministratorAccountResponse(
-                account.Id,
-                account.Username,
-                account.DisplayName,
-                account.IsActive,
-                account.CreatedAtUtc,
-                account.LastLoginAtUtc,
-                IsCurrent: false));
+            ToResponse(account, isCurrent: false));
     }
 
     private static async Task<IResult> ResetPasswordAsync(
