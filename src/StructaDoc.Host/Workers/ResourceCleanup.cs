@@ -12,6 +12,14 @@ public sealed class ResourceCleanup(
     TimeProvider clock,
     ILogger<ResourceCleanup> logger) : BackgroundService
 {
+    private const int IdleDelaySeconds = 3;
+    private const int FailureDelaySeconds = 5;
+    private const int ClaimExtensionMinutes = 5;
+    private const int MaximumErrorMessageLength = 2048;
+    private const int RetryDelayBaseSeconds = 2;
+    private const int MaximumRetryDelayExponent = 8;
+    private const int MaximumRetryDelaySeconds = 300;
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         while (!stoppingToken.IsCancellationRequested)
@@ -19,7 +27,7 @@ public sealed class ResourceCleanup(
             try
             {
                 if (!await ProcessOneAsync(stoppingToken))
-                    await Task.Delay(TimeSpan.FromSeconds(3), clock, stoppingToken);
+                    await Task.Delay(TimeSpan.FromSeconds(IdleDelaySeconds), clock, stoppingToken);
             }
             catch (OperationCanceledException)
             when (stoppingToken.IsCancellationRequested)
@@ -29,7 +37,7 @@ public sealed class ResourceCleanup(
             catch (Exception exception)
             {
                 logger.LogError(exception, "Resource cleanup loop failed.");
-                await Task.Delay(TimeSpan.FromSeconds(5), clock, stoppingToken);
+                await Task.Delay(TimeSpan.FromSeconds(FailureDelaySeconds), clock, stoppingToken);
             }
         }
     }
@@ -49,7 +57,7 @@ public sealed class ResourceCleanup(
         if (job is null) return false;
         job.Status = CleanupJobStatuses.Running;
         job.AttemptCount++;
-        job.NextAttemptAtUtc = now.AddMinutes(5);
+        job.NextAttemptAtUtc = now.AddMinutes(ClaimExtensionMinutes);
         job.UpdatedAtUtc = now;
         try
         {
@@ -110,9 +118,13 @@ public sealed class ResourceCleanup(
             var scheduledRetry = await new EfCoreCleanupJobStateStore(db).TryScheduleRetryAsync(
                 job.Id,
                 claimConcurrencyVersion,
-                exception.Message.Length > 2048 ? exception.Message[..2048] : exception.Message,
+                exception.Message.Length > MaximumErrorMessageLength
+                    ? exception.Message[..MaximumErrorMessageLength]
+                    : exception.Message,
                 failedAtUtc,
-                failedAtUtc.AddSeconds(Math.Min(300, Math.Pow(2, Math.Min(job.AttemptCount, 8)))),
+                failedAtUtc.AddSeconds(Math.Min(
+                    MaximumRetryDelaySeconds,
+                    Math.Pow(RetryDelayBaseSeconds, Math.Min(job.AttemptCount, MaximumRetryDelayExponent)))),
                 cancellationToken);
             if (scheduledRetry)
             {
