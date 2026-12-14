@@ -18,27 +18,40 @@ namespace StructaDoc.Host.Settings;
 /// </summary>
 public sealed class ConnectionTestRateLimitOptions
 {
-    public int PermitLimit { get; set; } = 20;
+    private const int DefaultPermitLimit = 20;
+    private const int MinimumPermitLimit = 1;
+    private const int MaximumPermitLimit = 10000;
 
-    public TimeSpan Window { get; set; } = TimeSpan.FromMinutes(1);
+    private const int DefaultWindowMinutes = 1;
+    private const int MinimumWindowSeconds = 1;
+    private const int MaximumWindowMinutes = 10;
 
-    public int SegmentsPerWindow { get; set; } = 6;
+    private const int DefaultSegmentsPerWindow = 6;
+    private const int MinimumSegmentsPerWindow = 1;
+    private const int MaximumSegmentsPerWindow = 60;
+
+    public int PermitLimit { get; set; } = DefaultPermitLimit;
+
+    public TimeSpan Window { get; set; } = TimeSpan.FromMinutes(DefaultWindowMinutes);
+
+    public int SegmentsPerWindow { get; set; } = DefaultSegmentsPerWindow;
 
     public void Validate()
     {
-        if (PermitLimit is < 1 or > 10000)
+        if (PermitLimit is < MinimumPermitLimit or > MaximumPermitLimit)
         {
             throw new InvalidOperationException(
                 "The connection-test permit limit must be between 1 and 10000.");
         }
 
-        if (Window < TimeSpan.FromSeconds(1) || Window > TimeSpan.FromMinutes(10))
+        if (Window < TimeSpan.FromSeconds(MinimumWindowSeconds)
+            || Window > TimeSpan.FromMinutes(MaximumWindowMinutes))
         {
             throw new InvalidOperationException(
                 "The connection-test window must be between one second and ten minutes.");
         }
 
-        if (SegmentsPerWindow is < 1 or > 60
+        if (SegmentsPerWindow is < MinimumSegmentsPerWindow or > MaximumSegmentsPerWindow
             || SegmentsPerWindow > Window.TotalSeconds)
         {
             throw new InvalidOperationException(
