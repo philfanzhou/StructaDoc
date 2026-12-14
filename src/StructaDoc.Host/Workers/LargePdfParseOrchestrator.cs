@@ -457,14 +457,7 @@ public sealed class LargePdfParseOrchestrator(
         int start,
         int count)
     {
-        var path = Path.Combine(Path.GetTempPath(), $"structadoc-segment-{Guid.NewGuid():N}.pdf");
-        var stream = new FileStream(
-            path,
-            FileMode.CreateNew,
-            FileAccess.ReadWrite,
-            FileShare.None,
-            64 * 1024,
-            FileOptions.Asynchronous | FileOptions.RandomAccess | FileOptions.DeleteOnClose);
+        var stream = CreateTemporaryPdfFile("segment");
         using var output = new PdfDocument();
         for (var index = start; index < start + count; index++) output.AddPage(source.Pages[index]);
         output.Info.CreationDate = DateTime.UnixEpoch;
@@ -510,14 +503,7 @@ public sealed class LargePdfParseOrchestrator(
     {
         await using (source)
         {
-            var path = Path.Combine(Path.GetTempPath(), $"structadoc-pdf-{Guid.NewGuid():N}.pdf");
-            var stream = new FileStream(
-                path,
-                FileMode.CreateNew,
-                FileAccess.ReadWrite,
-                FileShare.None,
-                64 * 1024,
-                FileOptions.Asynchronous | FileOptions.RandomAccess | FileOptions.DeleteOnClose);
+            var stream = CreateTemporaryPdfFile("pdf");
             try
             {
                 await source.CopyToAsync(stream, cancellationToken);
@@ -526,6 +512,18 @@ public sealed class LargePdfParseOrchestrator(
             }
             catch { await stream.DisposeAsync(); throw; }
         }
+    }
+
+    private static FileStream CreateTemporaryPdfFile(string kind)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"structadoc-{kind}-{Guid.NewGuid():N}.pdf");
+        return new FileStream(
+            path,
+            FileMode.CreateNew,
+            FileAccess.ReadWrite,
+            FileShare.None,
+            64 * 1024,
+            FileOptions.Asynchronous | FileOptions.RandomAccess | FileOptions.DeleteOnClose);
     }
 
     private static Guid DeterministicId(Guid parent, string value)
