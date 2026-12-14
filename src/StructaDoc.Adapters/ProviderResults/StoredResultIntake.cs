@@ -71,12 +71,12 @@ public sealed class StoredResultIntake(
         }
         catch (ResultIntakeException)
         {
-            await fileStorage.DeleteIfExistsAsync(storedFile.StorageRef, CancellationToken.None);
+            await DeleteStoredArchiveAsync(storedFile.StorageRef);
             throw;
         }
         catch (InvalidDataException exception)
         {
-            await fileStorage.DeleteIfExistsAsync(storedFile.StorageRef, CancellationToken.None);
+            await DeleteStoredArchiveAsync(storedFile.StorageRef);
             throw IntakeFailure(
                 "provider-result-archive-invalid",
                 "The Provider result is not a readable ZIP archive.",
@@ -118,7 +118,7 @@ public sealed class StoredResultIntake(
         }
         catch (ResultIntakeException)
         {
-            await fileStorage.DeleteIfExistsAsync(storageRef, CancellationToken.None);
+            await DeleteStoredArchiveAsync(storageRef);
             throw;
         }
 
@@ -136,12 +136,12 @@ public sealed class StoredResultIntake(
         }
         catch (ResultIntakeException)
         {
-            await fileStorage.DeleteIfExistsAsync(storageRef, CancellationToken.None);
+            await DeleteStoredArchiveAsync(storageRef);
             throw;
         }
         catch (InvalidDataException exception)
         {
-            await fileStorage.DeleteIfExistsAsync(storageRef, CancellationToken.None);
+            await DeleteStoredArchiveAsync(storageRef);
             throw IntakeFailure(
                 "provider-result-archive-invalid",
                 "The stored Provider result is not a readable ZIP archive.",
@@ -149,6 +149,9 @@ public sealed class StoredResultIntake(
                 exception);
         }
     }
+
+    private Task DeleteStoredArchiveAsync(string storageRef) =>
+        fileStorage.DeleteIfExistsAsync(storageRef, CancellationToken.None);
 
     private async Task<StoredArchive> ReadValidatedArchiveAsync(
         StoredFile storedFile,
