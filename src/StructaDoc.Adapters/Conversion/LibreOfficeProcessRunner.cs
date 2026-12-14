@@ -78,8 +78,7 @@ public sealed class LibreOfficeProcessRunner : ILibreOfficeProcessRunner
                     && GetDirectorySize(request.WorkingDirectory)
                         > request.MaxWorkingDirectoryBytes.Value)
                 {
-                    Kill(process);
-                    await process.WaitForExitAsync(CancellationToken.None);
+                    await StopProcessAsync(process);
                     throw new DocumentConversionException(
                         "document-conversion-temporary-limit-exceeded",
                         "The document conversion exceeded its temporary disk limit.");
@@ -90,8 +89,7 @@ public sealed class LibreOfficeProcessRunner : ILibreOfficeProcessRunner
                     && GetDirectorySize(request.OutputDirectory)
                         > request.MaxOutputDirectoryBytes.Value)
                 {
-                    Kill(process);
-                    await process.WaitForExitAsync(CancellationToken.None);
+                    await StopProcessAsync(process);
                     throw new DocumentConversionException(
                         "document-conversion-output-size-invalid",
                         "The converted PDF exceeds the output size limit.");
@@ -102,8 +100,7 @@ public sealed class LibreOfficeProcessRunner : ILibreOfficeProcessRunner
         }
         catch (OperationCanceledException) when (executionSource.IsCancellationRequested)
         {
-            Kill(process);
-            await process.WaitForExitAsync(CancellationToken.None);
+            await StopProcessAsync(process);
             if (cancellationToken.IsCancellationRequested)
             {
                 throw;
@@ -158,6 +155,12 @@ public sealed class LibreOfficeProcessRunner : ILibreOfficeProcessRunner
         }
 
         return total;
+    }
+
+    private static async Task StopProcessAsync(Process process)
+    {
+        Kill(process);
+        await process.WaitForExitAsync(CancellationToken.None);
     }
 
     private static void Kill(Process process)
