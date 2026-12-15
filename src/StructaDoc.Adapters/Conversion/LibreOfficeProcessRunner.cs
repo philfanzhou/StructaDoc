@@ -151,7 +151,17 @@ public sealed class LibreOfficeProcessRunner : ILibreOfficeProcessRunner
         long total = 0;
         foreach (var file in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories))
         {
-            total = checked(total + new FileInfo(file).Length);
+            try
+            {
+                total = checked(total + new FileInfo(file).Length);
+            }
+            catch (FileNotFoundException)
+            {
+                // The converter can remove files such as .lock while the directory is being scanned.
+            }
+            catch (DirectoryNotFoundException)
+            {
+            }
         }
 
         return total;
