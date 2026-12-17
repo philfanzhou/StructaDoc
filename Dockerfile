@@ -3,6 +3,7 @@
 # runtime image and its OS packages are selected separately for each target platform.
 
 ARG DOTNET_VERSION=10.0
+ARG DOTNET_RUNTIME_VERSION=10.0.16
 ARG DOTNET_REGISTRY=mcr.microsoft.com/dotnet
 ARG NODE_VERSION=24
 
@@ -52,7 +53,7 @@ RUN dotnet publish src/StructaDoc.Host/StructaDoc.Host.csproj \
     ${VERSION:+/p:Version="${VERSION}"} \
     ${SOURCE_REVISION:+/p:SourceRevisionId="${SOURCE_REVISION}"}
 
-FROM ${DOTNET_REGISTRY}/aspnet:${DOTNET_VERSION}-noble AS runtime
+FROM ${DOTNET_REGISTRY}/aspnet:${DOTNET_RUNTIME_VERSION}-noble AS runtime
 
 ARG APT_MIRROR
 ARG APT_PORTS_MIRROR
