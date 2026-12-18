@@ -17,7 +17,7 @@ public sealed class ContainerImageContractTests
             Dockerfile,
             StringComparison.Ordinal);
         Assert.Contains(
-            "FROM ${DOTNET_REGISTRY}/aspnet:${DOTNET_VERSION}-noble AS runtime",
+            "FROM ${DOTNET_REGISTRY}/aspnet:${DOTNET_RUNTIME_VERSION}-noble AS runtime",
             Dockerfile,
             StringComparison.Ordinal);
         Assert.Contains("libreoffice-writer-nogui", Dockerfile, StringComparison.Ordinal);
