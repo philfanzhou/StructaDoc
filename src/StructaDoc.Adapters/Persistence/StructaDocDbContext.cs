@@ -48,8 +48,7 @@ public sealed class StructaDocDbContext(DbContextOptions<StructaDocDbContext> op
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        // Control-plane entities live in the same assembly but belong to a separate SQLite database,
-        // so they must not be discovered into the business model.
+        // Control-plane entities use a separate context and migration history on both providers.
         modelBuilder.ApplyConfigurationsFromAssembly(
             typeof(StructaDocDbContext).Assembly,
             type => type.Namespace?.StartsWith(

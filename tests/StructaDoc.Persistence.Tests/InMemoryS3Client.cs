@@ -36,6 +36,10 @@ internal sealed class InMemoryS3Client : AmazonS3Client
 
     public int PutCount { get; private set; }
 
+    public int ObjectCount => objects.Count;
+
+    public Func<byte[], Stream> OpenResponse { get; init; } = bytes => new MemoryStream(bytes, writable: false);
+
     public byte[] Read(string key) => objects[key].Content;
 
     public bool Contains(string key) => objects.ContainsKey(key);
@@ -86,7 +90,7 @@ internal sealed class InMemoryS3Client : AmazonS3Client
 
         var response = new GetObjectResponse
         {
-            ResponseStream = new MemoryStream(stored.Content, writable: false),
+            ResponseStream = OpenResponse(stored.Content),
         };
         return Task.FromResult(response);
     }

@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Microsoft.Extensions.Logging;
 using StructaDoc.Adapters.Persistence;
 using StructaDoc.Adapters.Persistence.Entities;
@@ -39,11 +40,8 @@ public sealed class EfCoreDocumentIngestionService(
                 uploadLimits.MaxUploadBytes,
                 cancellationToken);
 
-            await using var storedContent = await fileStorage.OpenReadAsync(
-                storageRef,
-                cancellationToken);
-            var detectedType = await documentTypeDetector.DetectAsync(
-                storedContent,
+            var detectedType = await DetectStoredTypeAsync(
+                storedFile,
                 originalFileName,
                 cancellationToken) ?? throw new UnsupportedDocumentTypeException();
             var createdAtUtc = timeProvider.GetUtcNow().UtcDateTime;
@@ -91,6 +89,52 @@ public sealed class EfCoreDocumentIngestionService(
 
             throw;
         }
+    }
+
+    private async Task<DetectedDocumentType?> DetectStoredTypeAsync(
+        StoredFile stored,
+        string fileName,
+        CancellationToken cancellationToken)
+    {
+        await using var source = await fileStorage.OpenReadAsync(stored.StorageRef, cancellationToken);
+        if (source.CanSeek)
+        {
+            return await documentTypeDetector.DetectAsync(source, fileName, cancellationToken);
+        }
+
+        // S3 returns a forward-only stream. Office detection needs random access to the ZIP
+        // directory. Bound staging by the size accepted on upload, including on a corrupt read.
+        await using var staging = new FileStream(
+            Path.Combine(Path.GetTempPath(), $"structadoc-detect-{Guid.NewGuid():N}.tmp"),
+            FileMode.CreateNew,
+            FileAccess.ReadWrite,
+            FileShare.None,
+            65536,
+            FileOptions.Asynchronous | FileOptions.DeleteOnClose);
+        using var digest = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var buffer = new byte[65536];
+        long remaining = stored.SizeBytes;
+        int read;
+        while ((read = await source.ReadAsync(buffer, cancellationToken)) != 0)
+        {
+            if (read > remaining)
+            {
+                throw new InvalidDataException("Stored document exceeds its upload size.");
+            }
+
+            remaining -= read;
+            digest.AppendData(buffer, 0, read);
+            await staging.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+        }
+
+        if (remaining != 0 || !Convert.ToHexString(digest.GetHashAndReset())
+            .Equals(stored.Sha256, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidDataException("Stored document differs from the uploaded content.");
+        }
+
+        staging.Position = 0;
+        return await documentTypeDetector.DetectAsync(staging, fileName, cancellationToken);
     }
 
     private async Task DeleteAfterFailureAsync(string storageRef)

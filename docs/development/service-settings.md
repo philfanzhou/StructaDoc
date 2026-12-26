@@ -159,7 +159,7 @@ An address is stored without its trailing slash. An authority written with one a
 Everything an administrator adjusts from the browser reaches the service at the next restart and no earlier, which means one set of keys has to exist before the first restart can mean anything: the deployment layer. A minimal deployment supplies
 
 - the listening port or URL prefix (`ASPNETCORE_URLS`, `--urls`),
-- `ControlPlane__DatabasePath` and the Data Protection key ring location (`Authentication__DataProtectionKeysPath`, or the database key ring form with its own prerequisites),
+- `ControlPlane__Provider`, the matching `ControlPlane__DatabasePath` or `ControlPlane__PostgreSqlConnectionString`, and the Data Protection key ring location (`Authentication__DataProtectionKeysPath` or database persistence with its external root key),
 - `ReverseProxy__*`, because which peer may state a request's real scheme and host is a fact about the network in front of the container,
 - `Database__ApplyMigrationsOnStartup` when the deployment manages migrations itself,
 - bootstrap administrator credentials for the first start, and

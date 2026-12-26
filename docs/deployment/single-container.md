@@ -2,6 +2,8 @@
 
 - Last updated: 2026-10-02
 
+For PostgreSQL business and administration data with S3 and disposable local storage, see [PostgreSQL and S3](postgresql-s3.md).
+
 This document describes the current single-container entry point with a SQLite volume. The image boundary follows [ADR-0003](../adr/0003-technology-and-single-image-deployment.md). PostgreSQL, MySQL, and MariaDB run as external services rather than inside the StructaDoc image.
 
 ## Image Contents
@@ -203,7 +205,7 @@ Readiness covers the two databases only. It can remain healthy while storage is 
 
 ## Multiple Containers
 
-A multi-container deployment — the split above, or several replicas behind one address — runs every container against the same server business database and repeats the deployment-pinned configuration (`Database__*`, `Storage__*`, and the bootstrap administrator settings) identically on each container. What it does not do is share `/data`: the control plane — administrator accounts, the setup claim, browser-stored settings — is a per-instance local SQLite database that allows one writer, so each container gets its own volume, and only one instance's `/admin` is the one a browser can reach.
+A multi-container deployment — the split above, or several replicas behind one address — runs every container against the same server business database and repeats the deployment-pinned configuration (`Database__*`, `Storage__*`, and the bootstrap administrator settings) identically on each container. What it does not do is share `/data`: the default control plane — administrator accounts, the setup claim, browser-stored settings — is a per-instance local SQLite database that allows one writer, so each container gets its own volume, and only one instance's `/admin` is the one a browser can reach.
 
 That has consequences an operator should decide on deliberately rather than discover: an administrator account exists only on the instance it was created on, a setting written through one instance's `/admin` reaches that instance alone, and an unclaimed replica still exposes `/setup` to its first visitor. [Database Support](../development/database-support.md) states the full boundary, and it is the authority on this topic.
 
@@ -279,7 +281,7 @@ A deployment whose administrators are not expected to change settings can leave 
 The image declares `/data` and prepares:
 
 - `/data/control.db` — control-plane database holding administrator accounts and the management
-  audit trail, always local SQLite;
+  audit trail when using the default SQLite control plane;
 - `/data/structadoc.db` — SQLite business database and sidecar files;
 - `/data/storage` — originals, Provider archives, segments, Assets, and Artifacts;
 - `/data/keys` — the Data Protection key ring for cookies, antiforgery, Provider credentials, and submission checkpoints;
@@ -288,15 +290,12 @@ The image declares `/data` and prepares:
 
 Named volumes inherit the image's non-root ownership. For bind mounts, grant the image `APP_UID` write access in advance; do not switch back to root to bypass permissions.
 
-Backups must include the business database, `/data/control.db`, storage, and key ring
-as one consistent recovery set. When the business database is PostgreSQL, MySQL, or
-MariaDB outside `/data`, match its snapshot with `/data/control.db`, `/data/storage`,
-and `/data/keys`. Restoring the business database without its objects breaks resource
-references; restoring encrypted Provider data without its key ring makes it
-unreadable. A deployment using the database key ring (see
-[Sharing the Key Ring Across Instances](#sharing-the-key-ring-across-instances)) backs
-the ring up with the business database itself, and its recovery set gains one item:
-the injected root key, without which the backed-up key material cannot be opened.
+Back up the business database, control plane, object storage and key ring as one
+consistent recovery set. For local defaults include `/data/control.db`, the SQLite
+business database, `/data/storage` and `/data/keys`. For [PostgreSQL and S3](postgresql-s3.md)
+include the control schema, business schema and private objects. The database key
+ring needs the same external root to reopen protected material. See
+[Sharing the Key Ring Across Instances](#sharing-the-key-ring-across-instances).
 After the actor transition in
 [ADR-0009](../adr/0009-canonical-persisted-actor-identity.md), restoring a different
 control-plane database also prevents canonical local-administrator audit subjects
