@@ -31,8 +31,7 @@ public sealed class EfCoreResultReadService(
         ResourceAccessContext access,
         CancellationToken cancellationToken = default)
     {
-        if (!await CanReadRunAsync(parseRunId, access, cancellationToken)) return null;
-        return await QueryRuns(parseRunId).SingleOrDefaultAsync(cancellationToken);
+        return await QueryRuns(parseRunId, access: access).SingleOrDefaultAsync(cancellationToken);
     }
 
     public async Task<IReadOnlyList<PageRecord>?> ListPagesAsync(
@@ -147,9 +146,11 @@ public sealed class EfCoreResultReadService(
         ResourceAccessContext access,
         CancellationToken cancellationToken = default)
     {
-        if (!await CanReadRunAsync(parseRunId, access, cancellationToken)) return null;
+        var readable = ReadableRuns(access);
         var item = await dbContext.ParseAssets.AsNoTracking().Where(
-            asset => asset.ParseRunId == parseRunId && asset.Id == assetId)
+            asset => asset.ParseRunId == parseRunId
+                && readable.Any(run => run.Id == asset.ParseRunId)
+                && asset.Id == assetId)
             .Select(
                 asset => new StoredResult(
                     asset.Name,
@@ -183,9 +184,11 @@ public sealed class EfCoreResultReadService(
         ResourceAccessContext access,
         CancellationToken cancellationToken = default)
     {
-        if (!await CanReadRunAsync(parseRunId, access, cancellationToken)) return null;
+        var readable = ReadableRuns(access);
         var item = await dbContext.ParseArtifacts.AsNoTracking().Where(
-            artifact => artifact.ParseRunId == parseRunId && artifact.Id == artifactId)
+            artifact => artifact.ParseRunId == parseRunId
+                && readable.Any(run => run.Id == artifact.ParseRunId)
+                && artifact.Id == artifactId)
             .Select(
                 artifact => new StoredResult(
                     artifact.Name,
@@ -201,9 +204,11 @@ public sealed class EfCoreResultReadService(
         ResourceAccessContext access,
         CancellationToken cancellationToken = default)
     {
-        if (!await CanReadRunAsync(parseRunId, access, cancellationToken)) return null;
+        var readable = ReadableRuns(access);
         var item = await dbContext.ParseArtifacts.AsNoTracking().Where(
-            artifact => artifact.ParseRunId == parseRunId && artifact.Type == ArtifactTypes.Markdown)
+            artifact => artifact.ParseRunId == parseRunId
+                && readable.Any(run => run.Id == artifact.ParseRunId)
+                && artifact.Type == ArtifactTypes.Markdown)
             .OrderBy(artifact => artifact.Name).Select(
                 artifact => new StoredResult(
                     artifact.Name,
@@ -240,11 +245,13 @@ public sealed class EfCoreResultReadService(
         Guid parseRunId,
         ResourceAccessContext access,
         CancellationToken cancellationToken) =>
+        ReadableRuns(access).AnyAsync(run => run.Id == parseRunId, cancellationToken);
+
+    // Compose access and storage reference selection into the same database statement.
+    private IQueryable<ParseRunEntity> ReadableRuns(ResourceAccessContext access) =>
         ApplyAccess(
-            dbContext.ParseRuns.AsNoTracking().Where(
-                run => run.Id == parseRunId && run.LifecycleState == ResourceLifecycleStates.Active),
-            access)
-            .AnyAsync(cancellationToken);
+            dbContext.ParseRuns.AsNoTracking().Where(run => run.LifecycleState == ResourceLifecycleStates.Active),
+            access);
 
     private Task<bool> CanReadDocumentAsync(
         Guid documentId,
@@ -292,10 +299,11 @@ public sealed class EfCoreResultReadService(
                 && grant.PrincipalSubject == owner.Subject
                 && (grant.Permissions & (int)DocumentPermissions.Read) != 0));
 
-    private IQueryable<RunRecord> QueryRuns(Guid? id = null, Guid? forDocumentId = null)
+    private IQueryable<RunRecord> QueryRuns(Guid? id = null, Guid? forDocumentId = null, ResourceAccessContext? access = null)
     {
         var query = dbContext.ParseRuns.AsNoTracking().Where(
             run => run.LifecycleState == ResourceLifecycleStates.Active);
+        if (access is not null) query = ApplyAccess(query, access);
         if (id.HasValue) query = query.Where(run => run.Id == id.Value);
         // Newest first, then by ID: two Parse Runs created in the same tick would otherwise come back
         // in whatever order the database chose that time.
