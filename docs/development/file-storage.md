@@ -54,6 +54,13 @@ Client MIME types are not authoritative. Arbitrary ZIP files are not accepted as
 
 ## Upload
 
+The [PostgreSQL and S3 deployment](../deployment/postgresql-s3.md) keeps durable
+bytes in the bucket. When an object read only streams forward, ingestion copies it
+to a temporary file for type detection and random access to Office ZIP directories.
+The accepted upload length bounds that copy. A short, oversized or SHA-256-mismatched
+read fails ingestion before metadata is committed and triggers object cleanup.
+Temporary files are closed and removed on success, cancellation or failure.
+
 ```text
 POST /api/v1/documents
 Content-Type: multipart/form-data

@@ -115,12 +115,14 @@ database. That is the supported form: the business database — PostgreSQL, MySQ
 the shared, authoritative state, and the durable-job semantics above (atomic claims, leases,
 recovery) are what make competing instances safe. SQLite remains one instance, full stop.
 
-The control plane does not follow the business database, and that boundary is a property of the
-design, not an accident of it: `ControlPlane:DatabasePath` is always a local SQLite file with
-deliberately no provider switch, because the control plane has to work before anything an
-administrator configures is reachable — including the business database itself. Administrator
-accounts, the setup claim, and browser-stored settings all live there, and the management audit
-trail lands in the same database as that work arrives. In a multi-instance deployment this means:
+The deployment selects the control plane before the business settings load.
+The [PostgreSQL and S3 profile](../deployment/postgresql-s3.md) uses a dedicated
+`structadoc_control` schema and migration history for a single instance. PostgreSQL
+must be reachable before administration can start. Changing the business provider
+alone keeps the existing control plane.
+
+The following multi-instance guidance covers the default SQLite control plane.
+It stores administrator accounts, the setup claim, settings and the audit trail.
 
 - Each instance has its own control plane. Mounting one `/data` — or one control-plane file —
   across containers is not a supported configuration: SQLite permits a single writer, and the rule

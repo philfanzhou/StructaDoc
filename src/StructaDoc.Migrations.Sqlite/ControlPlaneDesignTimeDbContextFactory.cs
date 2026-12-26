@@ -5,8 +5,7 @@ using StructaDoc.Adapters.ControlPlane;
 namespace StructaDoc.Migrations.Sqlite;
 
 /// <summary>
-/// The control plane is SQLite only, so its migrations live beside the SQLite business migrations
-/// rather than in a provider set of their own.
+/// SQLite control migrations live beside the SQLite business migrations.
 /// </summary>
 public sealed class ControlPlaneDesignTimeDbContextFactory
     : IDesignTimeDbContextFactory<ControlPlaneDbContext>

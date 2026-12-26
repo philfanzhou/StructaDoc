@@ -1,0 +1,31 @@
+# Single service. Provision PostgreSQL and the private bucket separately.
+services:
+  structadoc:
+    image: ${STRUCTADOC_IMAGE:?Use an image built with PostgreSQL control-plane support}
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    ports:
+      - "127.0.0.1:${STRUCTADOC_PORT:-8080}:8080"
+    tmpfs:
+      - /tmp:mode=1777,size=512m
+      - /data:uid=1654,gid=1654,mode=0700,size=2g
+    environment:
+      Recovery__PauseWorkers: ${STRUCTADOC_PAUSE_WORKERS:-false}
+      Database__Provider: PostgreSql
+      Database__ConnectionString: ${STRUCTADOC_POSTGRES:?Set the PostgreSQL connection string}
+      ControlPlane__Provider: PostgreSql
+      ControlPlane__PostgreSqlConnectionString: ${STRUCTADOC_POSTGRES:?Set the PostgreSQL connection string}
+      Authentication__DataProtectionKeyPersistence: Database
+      Authentication__DataProtectionRootKey: ${STRUCTADOC_ROOT_KEY:?Supply the persistent external root key}
+      Storage__Provider: S3
+      Storage__Bucket: ${STRUCTADOC_BUCKET:?Set the private bucket}
+      Storage__Prefix: ${STRUCTADOC_PREFIX:-structadoc}
+      Storage__ServiceUrl: ${STRUCTADOC_S3_URL:?Set the S3 endpoint}
+      Storage__Region: ${STRUCTADOC_REGION:-us-east-1}
+      Storage__ForcePathStyle: "true"
+      Storage__AccessKey: ${STRUCTADOC_ACCESS_KEY:?Set the S3 access key}
+      Storage__SecretKey: ${STRUCTADOC_SECRET_KEY:?Set the S3 secret key}
+      Authentication__BootstrapAdministratorUsername:
+      Authentication__BootstrapAdministratorPassword:

@@ -1,5 +1,8 @@
+using System.Data.Common;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
+using Npgsql;
+using StructaDoc.Adapters.Persistence;
 using StructaDoc.Application.Settings;
 
 namespace StructaDoc.Adapters.ControlPlane;
@@ -156,25 +159,13 @@ public sealed class SettingsConfiguration
         string section,
         string[] commandLineArguments)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(options?.ConnectionString);
+        ArgumentNullException.ThrowIfNull(options);
         ArgumentException.ThrowIfNullOrWhiteSpace(section);
 
-        if (!File.Exists(options.DatabasePath))
+        using var connection = OpenSettingsStore(options);
+        if (connection is null)
         {
             return false;
-        }
-
-        using var connection = new SqliteConnection(options.ConnectionString);
-        connection.Open();
-
-        using (var probe = connection.CreateCommand())
-        {
-            probe.CommandText =
-                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'settings'";
-            if (probe.ExecuteScalar() is null)
-            {
-                return false;
-            }
         }
 
         var deployment = new ConfigurationBuilder()
@@ -184,15 +175,15 @@ public sealed class SettingsConfiguration
 
         var prefix = section + ":";
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT key FROM settings WHERE key LIKE @prefix";
-        command.Parameters.AddWithValue("@prefix", prefix + "%");
+        command.CommandText = "SELECT key FROM " + SettingsTable(options);
         using var reader = command.ExecuteReader();
         while (reader.Read())
         {
             var key = reader.GetString(0);
             // The same two exclusions the loader applies: a key the catalog no longer publishes is
             // not steering the service, and a key the deployment pins over never reaches it.
-            if (SettingCatalog.Find(key) is not null && deployment[key] is null)
+            if (key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                && SettingCatalog.Find(key) is not null && deployment[key] is null)
             {
                 return true;
             }
@@ -201,35 +192,60 @@ public sealed class SettingsConfiguration
         return false;
     }
 
+    private static string SettingsTable(ControlPlaneOptions options) =>
+        options.Provider == DatabaseProvider.PostgreSql
+            ? ControlPlaneDbContext.PostgreSqlSchema + ".settings"
+            : "settings";
+
+    // Before migrations the table may be absent. Connection and permission failures must
+    // stop startup instead of silently switching to an unconfigured local control plane.
+    private static DbConnection? OpenSettingsStore(ControlPlaneOptions options)
+    {
+        options.Validate();
+        var postgres = options.Provider == DatabaseProvider.PostgreSql;
+        if (!postgres && !File.Exists(options.DatabasePath))
+        {
+            return null;
+        }
+
+        DbConnection connection = postgres
+            ? new NpgsqlConnection(options.ConnectionString)
+            : new SqliteConnection(options.ConnectionString);
+        try
+        {
+            connection.Open();
+            using var probe = connection.CreateCommand();
+            probe.CommandText = postgres
+                ? $"SELECT 1 WHERE to_regclass('{SettingsTable(options)}') IS NOT NULL"
+                : "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'settings'";
+            if (probe.ExecuteScalar() is not null)
+            {
+                return connection;
+            }
+        }
+        catch
+        {
+            connection.Dispose();
+            throw;
+        }
+
+        connection.Dispose();
+        return null;
+    }
+
     private static IEnumerable<KeyValuePair<string, string?>> Load(
         ControlPlaneOptions options,
         ISettingSecretProtector secretProtector,
         StartupFault fault)
     {
-        // Settings are read before the control-plane migrations run, so on a first start neither the
-        // file nor the table exists yet. That is not an error: a deployment with no stored settings
-        // and one that has not been migrated both mean the shipped defaults apply. The file is
-        // deliberately not created here, because creating it is the migration's job.
-        if (!File.Exists(options.DatabasePath))
+        using var connection = OpenSettingsStore(options);
+        if (connection is null)
         {
             yield break;
         }
 
-        using var connection = new SqliteConnection(options.ConnectionString);
-        connection.Open();
-
-        using (var probe = connection.CreateCommand())
-        {
-            probe.CommandText =
-                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'settings'";
-            if (probe.ExecuteScalar() is null)
-            {
-                yield break;
-            }
-        }
-
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT key, value FROM settings";
+        command.CommandText = "SELECT key, value FROM " + SettingsTable(options);
         using var reader = command.ExecuteReader();
 
         while (reader.Read())

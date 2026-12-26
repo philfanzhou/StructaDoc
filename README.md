@@ -13,6 +13,8 @@ MinerU Cloud and self-hosted MinerU are adapters behind a Provider-neutral bound
 
 ## Quick Start
 
+For a single instance with no persistent local files, use the [PostgreSQL and S3 deployment](./docs/deployment/postgresql-s3.md). The following quick start uses local storage.
+
 Pull the published image and start it with the example script:
 
 ```bash
@@ -187,7 +189,7 @@ flowchart LR
     Cleanup --> Storage
 ```
 
-The Worker uses the configured relational database as the authoritative queue. It does not rely on an in-process queue, so work can resume from stored leases and checkpoints after a restart. SQLite supports one StructaDoc instance; server databases support multiple competing Worker instances. The administration control plane stays per-instance in every form — administrator accounts, setup, and browser-stored settings are local to each container and not shared — so a multi-instance deployment pins its shared configuration rather than administering it from one browser session. See [Database Support](./docs/development/database-support.md#multi-instance-deployments-and-the-control-plane).
+The configured relational database holds durable jobs and leases. SQLite supports a single instance. Server databases support competing Workers. The default control plane uses a separate SQLite file on each instance. The [PostgreSQL and S3 profile](./docs/deployment/postgresql-s3.md) runs one instance with a database-backed control plane. See [Database Support](./docs/development/database-support.md#multi-instance-deployments-and-the-control-plane).
 
 ## Identity and Authorization
 

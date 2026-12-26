@@ -30,6 +30,7 @@ This directory contains StructaDoc's architecture decisions, cross-component spe
 | [ADR-0013](./adr/0013-non-archiving-layout-detection.md) | Accepted (points 2 and 4 superseded in part by ADR-0014) | Adopt a non-archiving image layout-detection mode as an explicit exception to the retained-document lifecycle |
 | [ADR-0014](./adr/0014-cloud-layout-backend.md) | Accepted | Serve the non-archiving layout mode through the configured MinerU Cloud Provider when explicitly selected |
 | [ADR-0015](./adr/0015-non-archiving-image-text-recognition.md) | Accepted | Add a separate, explicitly enabled, non-archiving image text-recognition mode served by the configured MinerU Cloud Provider |
+| [ADR-0016](./adr/0016-postgresql-control-plane.md) | Accepted | Allow an externally configured PostgreSQL control plane for a single instance |
 
 ## Specifications
 
@@ -67,6 +68,8 @@ This directory contains StructaDoc's architecture decisions, cross-component spe
 | Document | Subject |
 |---|---|
 | [Single Container](./deployment/single-container.md) | Building and running the Host, Vue UI, LibreOffice, fonts, and SQLite volume in one image |
+| [PostgreSQL and S3](./deployment/postgresql-s3.md) | Single instance with no persistent application volume, migration boundaries and restore checks |
+| [Offline recovery](./deployment/offline-recovery.md) | Recover an isolated PostgreSQL and S3 restore after losing deployment keys |
 | [Layout Runtime](./deployment/layout-runtime.md) | The optional layout inference worker: model download with pinned checksums, configuration, the `LayoutRuntime` pointing procedure, sizing, and the real-image smoke; the cloud layout backend that replaces the need for it when selected |
 
 ## Documentation Rules
