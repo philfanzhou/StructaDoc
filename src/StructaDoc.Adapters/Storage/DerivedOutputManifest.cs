@@ -1,6 +1,4 @@
-using System.Net;
 using System.Text.Json;
-using Amazon.S3;
 using StructaDoc.Application.Canonical;
 using StructaDoc.Application.Storage;
 
@@ -99,10 +97,6 @@ public static class DerivedOutputManifest
             return null;
         }
         catch (DirectoryNotFoundException)
-        {
-            return null;
-        }
-        catch (AmazonS3Exception exception) when (exception.StatusCode == HttpStatusCode.NotFound)
         {
             return null;
         }
