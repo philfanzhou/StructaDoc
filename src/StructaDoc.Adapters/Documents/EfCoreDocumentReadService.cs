@@ -48,6 +48,7 @@ public sealed class EfCoreDocumentReadService(
                 : query.Where(document => document.ParseRuns
                     .Where(run => run.LifecycleState == ResourceLifecycleStates.Active)
                     .OrderByDescending(run => run.CreatedAtUtc)
+                    .ThenByDescending(run => run.Id)
                     .Select(run => run.Status)
                     .FirstOrDefault() == normalizedStatus);
         }
@@ -75,6 +76,7 @@ public sealed class EfCoreDocumentReadService(
                 document.ParseRuns
                     .Where(run => run.LifecycleState == ResourceLifecycleStates.Active)
                     .OrderByDescending(run => run.CreatedAtUtc)
+                    .ThenByDescending(run => run.Id)
                     .Select(run => run.Status)
                     .FirstOrDefault(),
                 access.HasPrincipalIdentity
@@ -121,6 +123,7 @@ public sealed class EfCoreDocumentReadService(
                 document.ParseRuns
                     .Where(run => run.LifecycleState == ResourceLifecycleStates.Active)
                     .OrderByDescending(run => run.CreatedAtUtc)
+                    .ThenByDescending(run => run.Id)
                     .Select(run => run.Status)
                     .FirstOrDefault(),
                 access.HasPrincipalIdentity
@@ -156,6 +159,7 @@ public sealed class EfCoreDocumentReadService(
                     document.ParseRuns
                         .Where(run => run.LifecycleState == ResourceLifecycleStates.Active)
                         .OrderByDescending(run => run.CreatedAtUtc)
+                    .ThenByDescending(run => run.Id)
                         .Select(run => run.Status)
                         .FirstOrDefault(),
                     access.HasPrincipalIdentity

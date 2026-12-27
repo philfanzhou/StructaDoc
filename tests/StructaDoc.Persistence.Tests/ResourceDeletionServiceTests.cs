@@ -1,7 +1,9 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using StructaDoc.Adapters.Persistence;
 using StructaDoc.Adapters.Persistence.Entities;
+using StructaDoc.Adapters.Persistence.ParseRuns;
 using StructaDoc.Adapters.Resources;
 using StructaDoc.Adapters.Storage;
 using StructaDoc.Application.Authentication;
@@ -17,6 +19,34 @@ namespace StructaDoc.Persistence.Tests;
 
 public sealed class ResourceDeletionServiceTests
 {
+    [Fact]
+    public async Task Asset_reads_check_access_and_active_state_in_one_command()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var counter = new DbCommandCounterInterceptor();
+        await using var database = await DeletionTestDatabase.CreateAsync(ConversionSnapshot.Valid, counter);
+        await using var db = new StructaDocDbContext(database.Options);
+        var asset = await db.ParseAssets.AsNoTracking().SingleAsync(ct);
+        await using var bytes = new MemoryStream("fixture"u8.ToArray());
+        await database.Storage.WriteAsync(asset.StorageRef, bytes, bytes.Length, ct);
+        var service = new EfCoreResultReadService(db, database.Storage, NullLogger<EfCoreResultReadService>.Instance);
+
+        using (var scope = counter.BeginScope())
+        {
+            var result = await service.OpenAssetAsync(database.ParseRunId, asset.Id, ResourceAccessContext.System, ct);
+            Assert.NotNull(result);
+            await using var stream = result.Content;
+            Assert.Equal(1, scope.CommandCount);
+        }
+        using (var scope = counter.BeginScope())
+        {
+            Assert.Null(await service.OpenAssetAsync(database.ParseRunId, asset.Id, new(false, "https://other.example", "reader"), ct));
+            Assert.Equal(1, scope.CommandCount);
+        }
+        await RequestDeletionAsync(DeletionTarget.Document, db, database, ct);
+        Assert.Null(await service.OpenAssetAsync(database.ParseRunId, asset.Id, ResourceAccessContext.System, ct));
+    }
+
     [Theory]
     [InlineData(DeletionTarget.Document)]
     [InlineData(DeletionTarget.ParseRun)]
