@@ -108,3 +108,11 @@ The local implementation also removes the directories a delete emptied, up to bu
 - malware scanning policy and deeper hostile-document validation;
 - quotas, retention policies, and operational usage reporting;
 - tested backup/restore procedures for additional S3-compatible products.
+
+## Inventory and recovery
+
+`Cleanup__Mode` controls the daily inventory starting two minutes after startup. Off skips inventory, Audit (default) records observations, and Automatic also retires eligible S3 objects. Explicit authenticated deletions keep their own worker in all three modes. Use `Recovery__PauseWorkers=true` to suspend both during restore. Never share an automatically managed namespace across databases or independent writers. Verify conditional DELETE support including a negative If-Match test before enabling Automatic.
+
+Only the configured documents/ and parse-runs/ namespaces are listed. A complete listing is mandatory (100,000 objects maximum). An unrecognized key, a live reference, a changed store, or a missing scoped receipt cannot authorize a delete. Upload reservations expire after 24 hours without publication. An abandoned original requires matching bytes and a further full day of observation. An exact manifest entry of a completed deletion requires seven days of stable observation. Replacements restart observation or require review. Local storage has no inventory deletion.
+
+Per pass the limits are 32 objects, 32 MiB each and 64 MiB total. Before a conditional delete the worker verifies a SHA-256 recovery copy under recovery/ and checks references again. Recovery copies have no automatic expiry. This backup policy covers inventory retirements only. Continue normal backups for explicit user deletion. To recover, pause workers and writes, locate the removed or preserved resource_lifecycle row, verify BackupRef against Digest, and copy to an unused key. Restore matching metadata from a consistent backup if needed. Verify download and references before resuming in Audit. Never overwrite a current object.

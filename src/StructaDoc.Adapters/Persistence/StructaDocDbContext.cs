@@ -13,6 +13,8 @@ public sealed class StructaDocDbContext(DbContextOptions<StructaDocDbContext> op
 
     public DbSet<DocumentAccessGrantEntity> DocumentAccessGrants => Set<DocumentAccessGrantEntity>();
 
+    public DbSet<LifecycleRecord> Lifecycle => Set<LifecycleRecord>();
+
     public DbSet<CleanupJobEntity> CleanupJobs => Set<CleanupJobEntity>();
 
     public DbSet<ParseRunEntity> ParseRuns => Set<ParseRunEntity>();

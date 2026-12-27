@@ -21,6 +21,8 @@ internal sealed class CleanupJobEntityConfiguration : IEntityTypeConfiguration<C
         builder.Property(job => job.CreatedAtUtc).HasColumnName("created_at_utc");
         builder.Property(job => job.UpdatedAtUtc).HasColumnName("updated_at_utc");
         builder.Property(job => job.ConcurrencyVersion).HasColumnName("concurrency_version").IsConcurrencyToken();
+        builder.Property(job => job.RequestedBy).HasColumnName("requested_by").HasMaxLength(64);
+        builder.Property(job => job.StorageScope).HasColumnName("storage_scope").HasMaxLength(64);
         builder.HasIndex(job => new { job.TargetType, job.TargetId })
             .IsUnique()
             .HasDatabaseName("ux_cleanup_jobs_target");

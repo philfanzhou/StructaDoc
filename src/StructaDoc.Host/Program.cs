@@ -343,6 +343,8 @@ if (!builder.Configuration.GetValue<bool>("Recovery:PauseWorkers"))
     builder.Services.AddHostedService<ParseRunMaintenance>();
     builder.Services.AddHostedService<ParseRunExecution>();
     builder.Services.AddHostedService<ResourceCleanup>();
+    builder.Services.AddScoped<StructaDoc.Adapters.Resources.ResourceInventory>();
+    builder.Services.AddHostedService<StorageAudit>();
 }
 // The multipart length limit no longer carries the upload rejection: the limit it used to restate
 // moves at runtime now, while this one is fixed at startup. It therefore sits at the catalog's own

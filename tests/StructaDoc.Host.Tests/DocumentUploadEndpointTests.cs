@@ -16,6 +16,47 @@ public sealed class DocumentUploadEndpointTests(HostWebApplicationFactory factor
     : IClassFixture<HostWebApplicationFactory>
 {
     [Fact]
+    public async Task Upload_replay_and_cleanup_receipts_are_scoped_to_the_requesting_client()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var caller = await CreateApiClientAsync(AuthenticationScopes.DocumentsWrite);
+        var other = await CreateApiClientAsync(AuthenticationScopes.DocumentsWrite);
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new("ApiKey", caller.Credential);
+        var key = Guid.NewGuid();
+        client.DefaultRequestHeaders.Add("Idempotency-Key", key.ToString("N"));
+        async Task<HttpResponseMessage> Upload(string text)
+        {
+            using var form = CreateUpload(System.Text.Encoding.UTF8.GetBytes($"%PDF-1.7\n{text}\n%%EOF"),
+                "sample.pdf", "application/pdf");
+            return await client.PostAsync("/api/v1/documents", form, ct);
+        }
+        using var first = await Upload("first");
+        using var same = await Upload("first");
+        using var otherBytes = await Upload("other");
+        Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+        Assert.Equal(first.Headers.Location, same.Headers.Location);
+        Assert.Equal(HttpStatusCode.Conflict, otherBytes.StatusCode);
+        var receipt = $"/api/v1/uploads/{key}";
+        var document = first.Headers.Location!.ToString();
+        using var found = await client.GetAsync(receipt, ct);
+        Assert.Equal(HttpStatusCode.OK, found.StatusCode);
+        client.DefaultRequestHeaders.Add("X-Require-Exclusive", "unattached");
+        using var accepted = await client.DeleteAsync(document, ct);
+        Assert.Equal(HttpStatusCode.Accepted, accepted.StatusCode);
+        using var status = await client.GetAsync(document + "/cleanup", ct);
+        Assert.Equal(HttpStatusCode.OK, status.StatusCode);
+        Assert.DoesNotContain("storage", await status.Content.ReadAsStringAsync(ct), StringComparison.OrdinalIgnoreCase);
+        using var after = await Upload("first");
+        Assert.Equal(HttpStatusCode.Conflict, after.StatusCode);
+        client.DefaultRequestHeaders.Authorization = new("ApiKey", other.Credential);
+        using var hidden = await client.GetAsync(document + "/cleanup", ct);
+        using var hiddenUpload = await client.GetAsync(receipt, ct);
+        Assert.Equal(HttpStatusCode.NotFound, hidden.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, hiddenUpload.StatusCode);
+    }
+
+    [Fact]
     public async Task Pdf_upload_uses_detected_type_and_persists_original_bytes()
     {
         using var client = factory.CreateClient();

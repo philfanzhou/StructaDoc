@@ -26,6 +26,7 @@ public static class UploadEndpoints
             .Accepts<IFormFile>("multipart/form-data")
             .Produces<DocumentResponse>(StatusCodes.Status201Created)
             .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status413PayloadTooLarge)
             .ProducesProblem(StatusCodes.Status415UnsupportedMediaType)
             .RequireAuthorization(AuthorizationPolicies.DocumentsWrite)
@@ -68,12 +69,20 @@ public static class UploadEndpoints
 
             await using var content = file.OpenReadStream();
             var actor = CanonicalActor.FromPrincipal(request.HttpContext.User);
+            Guid? key = null;
+            if (request.Headers.TryGetValue("Idempotency-Key", out var header))
+            {
+                if (!Guid.TryParse(header.ToString(), out var value) || value == Guid.Empty
+                    || !request.HttpContext.User.HasClaim(StructaDocClaimTypes.SubjectType, SubjectTypes.ApiClient))
+                    return UploadProblem(400, "invalid-key", "Supply an API client upload UUID.");
+                key = value;
+            }
             var document = await ingestionService.IngestAsync(
                 new DocumentIngestionRequest(
                     file.FileName,
                     content,
                     actor,
-                    GetOwner(request.HttpContext.User, actor)),
+                    GetOwner(request.HttpContext.User, actor), key),
                 cancellationToken);
             var response = new DocumentResponse(
                 document.Id,
@@ -85,6 +94,10 @@ public static class UploadEndpoints
                 document.CreatedAtUtc);
 
             return Results.Created($"/api/v1/documents/{document.Id:D}", response);
+        }
+        catch (UploadConflictException)
+        {
+            return UploadProblem(409, "upload-conflict", "This upload key is reserved or no longer available.");
         }
         catch (FileSizeLimitExceededException exception)
         {

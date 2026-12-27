@@ -1,7 +1,9 @@
 using System.Security.Cryptography;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using StructaDoc.Adapters.Persistence;
 using StructaDoc.Adapters.Persistence.Entities;
+using StructaDoc.Adapters.Resources;
 using StructaDoc.Application.Authentication;
 using StructaDoc.Application.Documents;
 using StructaDoc.Application.Storage;
@@ -26,7 +28,52 @@ public sealed class EfCoreDocumentIngestionService(
         var originalFileName = NormalizeFileName(request.OriginalFileName);
         var documentId = Guid.NewGuid();
         var storageRef = $"documents/{documentId:N}/original";
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        var caller = LifecycleIdentity.Hash(request.Owner?.Issuer, request.Owner?.Subject);
+        var receipt = new LifecycleRecord
+        {
+            Id = LifecycleIdentity.Upload(caller, request.UploadKey ?? Guid.NewGuid()),
+            State = "writing",
+            TargetId = documentId,
+            Scope = LifecycleIdentity.Store(fileStorage) ?? "",
+            StorageRef = storageRef,
+            CreatedUtc = now,
+            UpdatedUtc = now
+        };
+        if (request.UploadKey.HasValue)
+        {
+            var existing = await dbContext.Lifecycle.AsNoTracking()
+                .SingleOrDefaultAsync(x => x.Id == receipt.Id, cancellationToken);
+            if (existing != null)
+            {
+                if (existing.State != "attached" || existing.Scope != receipt.Scope || request.Owner == null)
+                    throw new UploadConflictException();
+                var previous = await dbContext.Documents.AsNoTracking()
+                    .SingleOrDefaultAsync(x => x.Id == existing.TargetId, cancellationToken);
+                if (previous == null || previous.LifecycleState != "active"
+                    || previous.OriginalFileName != originalFileName
+                    || previous.OwnerIssuer?.SequenceEqual(request.Owner.EncodeIssuer()) != true
+                    || previous.OwnerSubject?.SequenceEqual(request.Owner.EncodeSubject()) != true
+                    || previous.Sha256 != Convert.ToHexStringLower(
+                        await SHA256.HashDataAsync(request.Content, cancellationToken)))
+                    throw new UploadConflictException();
+                return new(previous.Id, previous.OriginalFileName, previous.MediaType,
+                    previous.Extension, previous.SizeBytes, previous.Sha256, previous.CreatedAtUtc);
+            }
+        }
+
+        // Reserve the immutable key before writing bytes. Publishing the document and
+        // completing its reservation share one transaction and a compare-and-swap token.
+        dbContext.Lifecycle.Add(receipt);
+        try { await dbContext.SaveChangesAsync(cancellationToken); }
+        catch (DbUpdateException) when (request.UploadKey.HasValue)
+        {
+            if (await dbContext.Lifecycle.AsNoTracking().AnyAsync(x => x.Id == receipt.Id, cancellationToken))
+                throw new UploadConflictException();
+            throw;
+        }
         StoredFile? storedFile = null;
+        var committing = false;
 
         try
         {
@@ -39,6 +86,9 @@ public sealed class EfCoreDocumentIngestionService(
                 request.Content,
                 uploadLimits.MaxUploadBytes,
                 cancellationToken);
+
+            receipt.Digest = storedFile.Sha256;
+            await dbContext.SaveChangesAsync(cancellationToken);
 
             var detectedType = await DetectStoredTypeAsync(
                 storedFile,
@@ -68,7 +118,11 @@ public sealed class EfCoreDocumentIngestionService(
                     "Document owner is neither an OIDC issuer and subject pair nor an API client.");
             }
 
+            receipt.State = "attached";
+            receipt.Version = Guid.NewGuid();
+            receipt.UpdatedUtc = createdAtUtc;
             dbContext.Documents.Add(entity);
+            committing = true;
             await dbContext.SaveChangesAsync(cancellationToken);
 
             return new IngestedDocument(
@@ -82,7 +136,9 @@ public sealed class EfCoreDocumentIngestionService(
         }
         catch
         {
-            if (storedFile is not null)
+            // A lost commit acknowledgement can mean the original is already live.
+            // Leave an ambiguous write to the fenced reservation check.
+            if (!committing && storedFile is not null)
             {
                 await DeleteAfterFailureAsync(storedFile.StorageRef);
             }

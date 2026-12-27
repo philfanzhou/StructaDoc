@@ -7,8 +7,11 @@ using StructaDoc.Application.Storage;
 
 namespace StructaDoc.Adapters.Storage;
 
-public sealed class S3FileStorage(IAmazonS3 client, FileStorageOptions options) : IFileStorage
+public sealed partial class S3FileStorage(IAmazonS3 client, FileStorageOptions options) : IFileStorage
 {
+    internal VersionedBucket Inventory => new(client, options.Bucket!, Key(""));
+    internal string Identity => Resources.LifecycleIdentity.Hash("S3", options.ServiceUrl,
+        options.Region, options.Bucket, options.Prefix);
     private const int BufferSize = 64 * 1024;
 
     public async Task<StoredFile> WriteAsync(

@@ -78,8 +78,37 @@ public sealed class ResourceCleanup(
 
         try
         {
-            foreach (var storageRef in JsonSerializer.Deserialize<string[]>(job.StorageRefsJson) ?? [])
-                await storage.DeleteIfExistsAsync(storageRef, cancellationToken);
+            if (job.StorageScope != null && job.StorageScope !=
+                StructaDoc.Adapters.Resources.LifecycleIdentity.Store(storage))
+                throw new InvalidOperationException("Cleanup storage identity changed.");
+            if (job.TargetType == CleanupTargetTypes.Document
+                && (await db.Documents.AnyAsync(x => x.Id == job.TargetId &&
+                        x.LifecycleState != ResourceLifecycleStates.DeletionPending, cancellationToken)
+                    || await db.ParseRuns.AnyAsync(x => x.DocumentId == job.TargetId &&
+                        x.LifecycleState != ResourceLifecycleStates.DeletionPending, cancellationToken))
+                || job.TargetType == CleanupTargetTypes.ParseRun
+                && await db.ParseRuns.AnyAsync(x => x.Id == job.TargetId &&
+                    x.LifecycleState != ResourceLifecycleStates.DeletionPending, cancellationToken))
+                throw new InvalidOperationException("A cleanup target is live.");
+            if (job.TargetType is not (CleanupTargetTypes.Document or CleanupTargetTypes.ParseRun))
+                throw new InvalidOperationException("Unknown cleanup target.");
+            var refs = JsonSerializer.Deserialize<string[]>(job.StorageRefsJson)
+                ?? throw new InvalidDataException("Missing cleanup inventory.");
+            foreach (var batch in refs.Chunk(250))
+            {
+                // A stale or shared reference must never erase a live document or asset.
+                var shared = await db.Documents.Where(x => x.LifecycleState == ResourceLifecycleStates.Active
+                        && batch.Contains(x.StorageRef)).Select(x => x.StorageRef)
+                    .Concat(db.ParseAssets.Where(x => x.ParseRun.LifecycleState == ResourceLifecycleStates.Active
+                        && batch.Contains(x.StorageRef)).Select(x => x.StorageRef))
+                    .Concat(db.ParseArtifacts.Where(x => x.ParseRun.LifecycleState == ResourceLifecycleStates.Active
+                        && batch.Contains(x.StorageRef)).Select(x => x.StorageRef))
+                    .Concat(db.ParseSegments.Where(x => x.ParseRun.LifecycleState == ResourceLifecycleStates.Active
+                        && batch.Contains(x.StorageRef)).Select(x => x.StorageRef))
+                    .ToListAsync(cancellationToken);
+                foreach (var storageRef in batch.Except(shared, StringComparer.Ordinal))
+                    await storage.DeleteIfExistsAsync(storageRef, cancellationToken);
+            }
             if (job.TargetType == CleanupTargetTypes.ParseRun)
             {
                 var run = await db.ParseRuns.SingleOrDefaultAsync(item => item.Id == job.TargetId, cancellationToken);
