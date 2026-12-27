@@ -88,9 +88,22 @@ public sealed class S3FileStorage(IAmazonS3 client, FileStorageOptions options) 
     public async Task<Stream> OpenReadAsync(string storageRef, CancellationToken cancellationToken = default)
     {
         ValidateRef(storageRef);
-        var response = await client.GetObjectAsync(options.Bucket!, Key(storageRef), cancellationToken);
-        return response.ResponseStream;
+        try
+        {
+            var response = await client.GetObjectAsync(options.Bucket!, Key(storageRef), cancellationToken);
+            return response.ResponseStream;
+        }
+        catch (AmazonS3Exception exception) when (IsMissingObject(exception))
+        {
+            throw new FileNotFoundException("The stored object does not exist.", exception);
+        }
     }
+
+    // Some S3-compatible stores return a bare 404. A missing bucket is a storage failure.
+    private static bool IsMissingObject(AmazonS3Exception exception) =>
+        exception.StatusCode == HttpStatusCode.NotFound
+        && exception is not NoSuchBucketException
+        && exception.ErrorCode is null or "" or "NoSuchKey" or "NotFound";
 
     public async Task DeleteIfExistsAsync(string storageRef, CancellationToken cancellationToken = default)
     {

@@ -29,10 +29,9 @@ internal sealed class InMemoryS3Client : AmazonS3Client
     }
 
     /// <summary>
-    /// When set, object reads fail with a server error so tests can exercise storage-outage
-    /// handling that must stay distinguishable from a truly missing object.
+    /// Injects a specific S3 read failure before the in-memory lookup.
     /// </summary>
-    public bool FailReads { get; set; }
+    public AmazonS3Exception? ReadFailure { get; set; }
 
     public int PutCount { get; private set; }
 
@@ -72,12 +71,9 @@ internal sealed class InMemoryS3Client : AmazonS3Client
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (FailReads)
+        if (ReadFailure is { } failure)
         {
-            throw new AmazonS3Exception("The storage service is unavailable.")
-            {
-                StatusCode = HttpStatusCode.ServiceUnavailable,
-            };
+            throw failure;
         }
 
         if (!objects.TryGetValue(key, out var stored))

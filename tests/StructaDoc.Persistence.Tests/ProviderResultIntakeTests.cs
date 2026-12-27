@@ -1,4 +1,7 @@
 using System.IO.Compression;
+using System.Net;
+using Amazon.S3;
+using Amazon.S3.Model;
 using StructaDoc.Adapters.ProviderResults;
 using StructaDoc.Adapters.Storage;
 using StructaDoc.Application.ProviderResults;
@@ -10,6 +13,52 @@ namespace StructaDoc.Persistence.Tests;
 
 public sealed class ProviderResultIntakeTests
 {
+    [Fact]
+    public async Task Missing_S3_archive_allows_first_download_and_subsequent_recovery()
+    {
+        using var environment = new IntakeTestEnvironment();
+        using var client = new InMemoryS3Client
+        {
+            ReadFailure = new NoSuchKeyException("The specified key does not exist.")
+            {
+                StatusCode = HttpStatusCode.NotFound,
+                ErrorCode = "NoSuchKey",
+            },
+        };
+        var storage = new S3FileStorage(client, new FileStorageOptions { Bucket = "structadoc-tests" });
+        var intake = new StoredResultIntake(storage, environment.Options);
+        var runId = Guid.NewGuid();
+        var ct = TestContext.Current.CancellationToken;
+
+        Assert.Null(await intake.TryLoadArchiveAsync(runId, ct));
+        client.ReadFailure = null;
+        Assert.Null(await intake.TryLoadArchiveAsync(runId, ct));
+
+        var bytes = CreateArchive(("result.txt", "content"u8.ToArray(), null));
+        await using var result = new ProviderResultContent(new MemoryStream(bytes), "application/zip");
+        var stored = await intake.StoreArchiveAsync(runId, result, ct);
+        var recovered = await intake.TryLoadArchiveAsync(runId, ct);
+        Assert.NotNull(recovered);
+        Assert.Equal(stored.Sha256, recovered.Sha256);
+        Assert.Equal(1, client.PutCount);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.NotFound, "NoSuchBucket")]
+    [InlineData(HttpStatusCode.Forbidden, "AccessDenied")]
+    [InlineData(HttpStatusCode.ServiceUnavailable, "ServiceUnavailable")]
+    public async Task S3_access_and_service_failures_propagate_during_recovery(HttpStatusCode status, string code)
+    {
+        using var environment = new IntakeTestEnvironment();
+        var error = new AmazonS3Exception(code) { StatusCode = status, ErrorCode = code };
+        using var client = new InMemoryS3Client { ReadFailure = error };
+        var storage = new S3FileStorage(client, new FileStorageOptions { Bucket = "structadoc-tests" });
+        var intake = new StoredResultIntake(storage, environment.Options);
+
+        Assert.Same(error, await Assert.ThrowsAsync<AmazonS3Exception>(() =>
+            intake.TryLoadArchiveAsync(Guid.NewGuid(), TestContext.Current.CancellationToken)));
+    }
+
     [Fact]
     public async Task Valid_archive_is_streamed_validated_and_idempotently_stored()
     {

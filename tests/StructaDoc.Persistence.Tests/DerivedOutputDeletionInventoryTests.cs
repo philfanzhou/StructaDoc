@@ -473,10 +473,19 @@ public sealed class DerivedOutputDeletionInventoryTests
             outageRunId,
             PayloadSha256,
             [$"parse-runs/{outageRunId:N}/artifacts/markdown.md"]);
-        client.FailReads = true;
+        client.ReadFailure = new Amazon.S3.Model.NoSuchBucketException("The bucket does not exist.")
+        {
+            StatusCode = System.Net.HttpStatusCode.NotFound,
+        };
+        await Assert.ThrowsAsync<Amazon.S3.Model.NoSuchBucketException>(() =>
+            environment.RequestDeletionAsync(DeletionTarget.ParseRun, outageRunId, outageDocumentId));
+        client.ReadFailure = new AmazonS3Exception("The storage service is unavailable.")
+        {
+            StatusCode = System.Net.HttpStatusCode.ServiceUnavailable,
+        };
         await Assert.ThrowsAsync<AmazonS3Exception>(() =>
             environment.RequestDeletionAsync(DeletionTarget.ParseRun, outageRunId, outageDocumentId));
-        client.FailReads = false;
+        client.ReadFailure = null;
         await using var verification = new StructaDocDbContext(environment.Options);
         Assert.Equal(
             ResourceLifecycleStates.Active,
