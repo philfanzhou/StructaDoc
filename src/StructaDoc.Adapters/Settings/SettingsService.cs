@@ -143,6 +143,12 @@ public sealed class SettingsService(
             setting => setting.Key == definition.Key,
             cancellationToken);
 
+        // A reset must not reactivate a legacy deployment override on the next boot.
+        if (OidcRoleMapping.Includes(definition.Key) && string.IsNullOrWhiteSpace(value))
+        {
+            value = definition.Default;
+        }
+
         if (string.IsNullOrWhiteSpace(value))
         {
             if (existing is not null)

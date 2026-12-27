@@ -370,6 +370,7 @@ foreach (var (section, detail) in settingsStartupFault.Faults)
 // The control plane is migrated first and unconditionally: administration must be reachable even
 // when the configured business database is not, and it is what an administrator uses to fix that.
 await app.Services.ApplyControlPlaneMigrationsAsync(app.Lifetime.ApplicationStopping);
+await OidcRoleMapping.AdoptAsync(app.Services, settingsConfiguration, app.Lifetime.ApplicationStopping);
 // A business database an administrator pointed at from the browser can be absent, refuse the
 // credentials, or be a server this build cannot migrate, and none of that is visible until the
 // service starts. Stopping here would take away the administration area, which is the only place it

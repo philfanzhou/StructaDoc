@@ -30,12 +30,14 @@ public sealed class SettingsConfiguration
         IConfiguration effective,
         IConfiguration baseConfiguration,
         IConfiguration deployment,
-        HashSet<string> storedKeys)
+        HashSet<string> storedKeys,
+        bool needsRoleImport)
     {
         Effective = effective;
         Base = baseConfiguration;
         this.deployment = deployment;
         this.storedKeys = storedKeys;
+        NeedsRoleImport = needsRoleImport;
     }
 
     /// <summary>
@@ -43,6 +45,8 @@ public sealed class SettingsConfiguration
     /// what its options were bound from.
     /// </summary>
     public IConfiguration Effective { get; }
+
+    internal bool NeedsRoleImport { get; }
 
     /// <summary>
     /// Configuration without any stored setting. Reporting what applies to a key with no stored row
@@ -68,8 +72,16 @@ public sealed class SettingsConfiguration
             .AddCommandLine(commandLineArguments ?? [])
             .Build();
 
-        var stored = Load(options, secretProtector, fault)
-            .Where(setting => deployment[setting.Key] is null)
+        var loaded = Load(options, secretProtector, fault).ToDictionary(x => x.Key, x => x.Value);
+        var adopted = loaded.Remove(OidcRoleMapping.Marker);
+        if (adopted && OidcRoleMapping.Keys.Any(key => !loaded.ContainsKey(key)))
+        {
+            throw new InvalidOperationException("The stored OIDC role mapping is incomplete.");
+        }
+
+        var needsRoleImport = !adopted;
+        var stored = loaded.Where(setting => deployment[setting.Key] is null
+                || (adopted && OidcRoleMapping.Includes(setting.Key)))
             .ToArray();
 
         var storedKeys = stored
@@ -82,7 +94,8 @@ public sealed class SettingsConfiguration
                 baseConfiguration,
                 baseConfiguration,
                 deployment,
-                storedKeys);
+                storedKeys,
+                needsRoleImport);
         }
 
         var effective = new ConfigurationBuilder()
@@ -94,7 +107,8 @@ public sealed class SettingsConfiguration
             effective,
             baseConfiguration,
             deployment,
-            storedKeys);
+            storedKeys,
+            needsRoleImport);
     }
 
     /// <summary>
@@ -103,7 +117,7 @@ public sealed class SettingsConfiguration
     /// </summary>
     public bool IsManagedExternally(string key)
     {
-        return deployment[key] is not null;
+        return !OidcRoleMapping.Includes(key) && deployment[key] is not null;
     }
 
     /// <summary>
@@ -137,7 +151,8 @@ public sealed class SettingsConfiguration
 
         var prefix = section + ":";
         var retained = storedKeys
-            .Where(key => !key.StartsWith(prefix, StringComparison.Ordinal))
+            // A failure elsewhere in OIDC must not bring back an obsolete administrator role.
+            .Where(key => OidcRoleMapping.Includes(key) || !key.StartsWith(prefix, StringComparison.Ordinal))
             .Select(key => new KeyValuePair<string, string?>(key, Effective[key]))
             .ToArray();
 
@@ -251,6 +266,11 @@ public sealed class SettingsConfiguration
         while (reader.Read())
         {
             var key = reader.GetString(0);
+            if (key == OidcRoleMapping.Marker)
+            {
+                yield return new KeyValuePair<string, string?>(key, reader.GetString(1));
+                continue;
+            }
 
             // A key that is no longer settable must not keep steering the service after an upgrade
             // removed it from the catalog.

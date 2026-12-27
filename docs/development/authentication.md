@@ -44,6 +44,8 @@ Configuration is under `Oidc`:
 
 SignaCore and other standards-compliant OIDC Providers can be configured without Provider-specific business code. Inject `ClientSecret` through a deployment secret. A SignaCore client registers as Confidential with the authorization-code grant, registers the callback and post-logout URIs the administration page reports, and requests `openid profile` only — SignaCore publishes no `email` scope, so the shipped scope list's `email` entry is removed through `Oidc:Scopes`. The administrator role is whichever role value the deployment's accounts carry, mapped through `Oidc:AdministratorRole`; the role claim must arrive in the ID token, which is where SignaCore puts it.
 
+The first normal startup records both mapping fields in the control-plane database. Review them in the OIDC settings panel after upgrade or restore. Changes take effect after a restart and a new sign-in. See [Service Settings](service-settings.md#oidc-administrator-mapping).
+
 ## Control Plane
 
 Administrator accounts live in the deployment-pinned control plane. SQLite defaults to

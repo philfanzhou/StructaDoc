@@ -638,6 +638,7 @@ onMounted(() => load())
           <p v-if="oidcTestResult" class="hint wide">{{ oidcTestResult }}</p>
           <label class="wide"><input type="checkbox" :checked="settingOf('Oidc:RequireHttpsMetadata')!.value === 'true'" :disabled="settingOf('Oidc:RequireHttpsMetadata')!.isManagedExternally" @change="saveSettingByKey('Oidc:RequireHttpsMetadata', ($event.target as HTMLInputElement).checked ? 'true' : 'false')"> 要求身份平台和登录配置地址使用 HTTPS<small>启用后，身份平台地址和读取登录配置的地址都必须使用 HTTPS；仅在隔离的开发环境中考虑关闭</small></label>
           <label v-for="key in oidcClaimKeys" :key="key">{{ settingLabels[key] }}<input :value="settingOf(key)!.value" :disabled="settingOf(key)!.isManagedExternally" @change="saveSettingByKey(key, ($event.target as HTMLInputElement).value)"></label>
+          <p>角色字段和管理员角色值保存在数据库中，重启后生效。修改前请确认身份平台发出的角色，并保留可用的本地管理员账号。清空字段将恢复内置默认值。</p>
           <p class="hint wide">在身份平台处需登记登录回调地址 <code>{{ oidcRedirectUri }}</code>，注销回调 <code>{{ oidcSignedOutUri }}</code>。登录请求的权限范围（scope）为 <code>{{ oidcStatus?.scopes.join(' ') }}</code>，此项与回调路径不可在此修改。姓名、邮箱和角色字段填写身份平台返回这些信息的字段名（claim）；管理员角色值填写用于授予管理员权限的角色名称。</p>
         </div>
       </details>
