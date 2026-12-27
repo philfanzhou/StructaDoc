@@ -14,6 +14,9 @@ public static class ManagementAuditCatalog
     /// <summary>Actions for the record points StructaDoc defines itself.</summary>
     public static class Actions
     {
+        public static ManagementAuditAction KeysRecovered { get; } =
+            ManagementAuditAction.Parse("structadoc.keys_recovered");
+
         /// <summary>The first administrator claimed setup and created the account.</summary>
         public static ManagementAuditAction SetupClaimed { get; } =
             ManagementAuditAction.Parse("structadoc.setup.claimed");
@@ -74,6 +77,9 @@ public static class ManagementAuditCatalog
     /// <summary>Target types for the record points StructaDoc defines itself.</summary>
     public static class TargetTypes
     {
+        public static ManagementAuditTargetType Installation { get; } =
+            ManagementAuditTargetType.Parse("structadoc.installation");
+
         /// <summary>An administrator account in the control plane.</summary>
         public static ManagementAuditTargetType AdministratorAccount { get; } =
             ManagementAuditTargetType.Parse("structadoc.administrator_account");

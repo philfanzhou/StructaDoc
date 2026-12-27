@@ -33,6 +33,17 @@ After restart, StructaDoc recovers from its database, object storage, saved exte
 
 Public status values cannot be renamed or change meaning within one API major version.
 
+### Offline key loss
+
+An explicit [offline recovery](../deployment/offline-recovery.md) on an isolated
+PostgreSQL restore ends non-final runs whose pinned Provider version has an
+unreadable credential or whose run or segment has a protected submission checkpoint.
+Cancellation requests become `cancelled`. Other affected runs become `failed` with
+`recovery.key_lost`. The command releases leases and retains external task IDs and
+historical version references. It sends no upstream cancellation or resubmission.
+Final runs and unrelated jobs keep their state. Operators must reconcile remote
+work before creating a new run. Normal crash recovery is unchanged.
+
 ## 4. Diagnostic Stage
 
 `stage` reports progress and aids diagnosis but never replaces stable status. Registered stages include:

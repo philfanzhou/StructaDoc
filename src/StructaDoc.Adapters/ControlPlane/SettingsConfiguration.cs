@@ -1,5 +1,8 @@
+using System.Data.Common;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
+using Npgsql;
+using StructaDoc.Adapters.Persistence;
 using StructaDoc.Application.Settings;
 
 namespace StructaDoc.Adapters.ControlPlane;
@@ -27,12 +30,14 @@ public sealed class SettingsConfiguration
         IConfiguration effective,
         IConfiguration baseConfiguration,
         IConfiguration deployment,
-        HashSet<string> storedKeys)
+        HashSet<string> storedKeys,
+        bool needsRoleImport)
     {
         Effective = effective;
         Base = baseConfiguration;
         this.deployment = deployment;
         this.storedKeys = storedKeys;
+        NeedsRoleImport = needsRoleImport;
     }
 
     /// <summary>
@@ -40,6 +45,8 @@ public sealed class SettingsConfiguration
     /// what its options were bound from.
     /// </summary>
     public IConfiguration Effective { get; }
+
+    internal bool NeedsRoleImport { get; }
 
     /// <summary>
     /// Configuration without any stored setting. Reporting what applies to a key with no stored row
@@ -65,8 +72,16 @@ public sealed class SettingsConfiguration
             .AddCommandLine(commandLineArguments ?? [])
             .Build();
 
-        var stored = Load(options, secretProtector, fault)
-            .Where(setting => deployment[setting.Key] is null)
+        var loaded = Load(options, secretProtector, fault).ToDictionary(x => x.Key, x => x.Value);
+        var adopted = loaded.Remove(OidcRoleMapping.Marker);
+        if (adopted && OidcRoleMapping.Keys.Any(key => !loaded.ContainsKey(key)))
+        {
+            throw new InvalidOperationException("The stored OIDC role mapping is incomplete.");
+        }
+
+        var needsRoleImport = !adopted;
+        var stored = loaded.Where(setting => deployment[setting.Key] is null
+                || (adopted && OidcRoleMapping.Includes(setting.Key)))
             .ToArray();
 
         var storedKeys = stored
@@ -79,7 +94,8 @@ public sealed class SettingsConfiguration
                 baseConfiguration,
                 baseConfiguration,
                 deployment,
-                storedKeys);
+                storedKeys,
+                needsRoleImport);
         }
 
         var effective = new ConfigurationBuilder()
@@ -91,7 +107,8 @@ public sealed class SettingsConfiguration
             effective,
             baseConfiguration,
             deployment,
-            storedKeys);
+            storedKeys,
+            needsRoleImport);
     }
 
     /// <summary>
@@ -100,7 +117,7 @@ public sealed class SettingsConfiguration
     /// </summary>
     public bool IsManagedExternally(string key)
     {
-        return deployment[key] is not null;
+        return !OidcRoleMapping.Includes(key) && deployment[key] is not null;
     }
 
     /// <summary>
@@ -134,7 +151,8 @@ public sealed class SettingsConfiguration
 
         var prefix = section + ":";
         var retained = storedKeys
-            .Where(key => !key.StartsWith(prefix, StringComparison.Ordinal))
+            // A failure elsewhere in OIDC must not bring back an obsolete administrator role.
+            .Where(key => OidcRoleMapping.Includes(key) || !key.StartsWith(prefix, StringComparison.Ordinal))
             .Select(key => new KeyValuePair<string, string?>(key, Effective[key]))
             .ToArray();
 
@@ -156,25 +174,13 @@ public sealed class SettingsConfiguration
         string section,
         string[] commandLineArguments)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(options?.ConnectionString);
+        ArgumentNullException.ThrowIfNull(options);
         ArgumentException.ThrowIfNullOrWhiteSpace(section);
 
-        if (!File.Exists(options.DatabasePath))
+        using var connection = OpenSettingsStore(options);
+        if (connection is null)
         {
             return false;
-        }
-
-        using var connection = new SqliteConnection(options.ConnectionString);
-        connection.Open();
-
-        using (var probe = connection.CreateCommand())
-        {
-            probe.CommandText =
-                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'settings'";
-            if (probe.ExecuteScalar() is null)
-            {
-                return false;
-            }
         }
 
         var deployment = new ConfigurationBuilder()
@@ -184,15 +190,15 @@ public sealed class SettingsConfiguration
 
         var prefix = section + ":";
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT key FROM settings WHERE key LIKE @prefix";
-        command.Parameters.AddWithValue("@prefix", prefix + "%");
+        command.CommandText = "SELECT key FROM " + SettingsTable(options);
         using var reader = command.ExecuteReader();
         while (reader.Read())
         {
             var key = reader.GetString(0);
             // The same two exclusions the loader applies: a key the catalog no longer publishes is
             // not steering the service, and a key the deployment pins over never reaches it.
-            if (SettingCatalog.Find(key) is not null && deployment[key] is null)
+            if (key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                && SettingCatalog.Find(key) is not null && deployment[key] is null)
             {
                 return true;
             }
@@ -201,40 +207,70 @@ public sealed class SettingsConfiguration
         return false;
     }
 
+    private static string SettingsTable(ControlPlaneOptions options) =>
+        options.Provider == DatabaseProvider.PostgreSql
+            ? ControlPlaneDbContext.PostgreSqlSchema + ".settings"
+            : "settings";
+
+    // Before migrations the table may be absent. Connection and permission failures must
+    // stop startup instead of silently switching to an unconfigured local control plane.
+    private static DbConnection? OpenSettingsStore(ControlPlaneOptions options)
+    {
+        options.Validate();
+        var postgres = options.Provider == DatabaseProvider.PostgreSql;
+        if (!postgres && !File.Exists(options.DatabasePath))
+        {
+            return null;
+        }
+
+        DbConnection connection = postgres
+            ? new NpgsqlConnection(options.ConnectionString)
+            : new SqliteConnection(options.ConnectionString);
+        try
+        {
+            connection.Open();
+            using var probe = connection.CreateCommand();
+            probe.CommandText = postgres
+                ? $"SELECT 1 WHERE to_regclass('{SettingsTable(options)}') IS NOT NULL"
+                : "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'settings'";
+            if (probe.ExecuteScalar() is not null)
+            {
+                return connection;
+            }
+        }
+        catch
+        {
+            connection.Dispose();
+            throw;
+        }
+
+        connection.Dispose();
+        return null;
+    }
+
     private static IEnumerable<KeyValuePair<string, string?>> Load(
         ControlPlaneOptions options,
         ISettingSecretProtector secretProtector,
         StartupFault fault)
     {
-        // Settings are read before the control-plane migrations run, so on a first start neither the
-        // file nor the table exists yet. That is not an error: a deployment with no stored settings
-        // and one that has not been migrated both mean the shipped defaults apply. The file is
-        // deliberately not created here, because creating it is the migration's job.
-        if (!File.Exists(options.DatabasePath))
+        using var connection = OpenSettingsStore(options);
+        if (connection is null)
         {
             yield break;
         }
 
-        using var connection = new SqliteConnection(options.ConnectionString);
-        connection.Open();
-
-        using (var probe = connection.CreateCommand())
-        {
-            probe.CommandText =
-                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'settings'";
-            if (probe.ExecuteScalar() is null)
-            {
-                yield break;
-            }
-        }
-
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT key, value FROM settings";
+        command.CommandText = "SELECT key, value FROM " + SettingsTable(options);
         using var reader = command.ExecuteReader();
 
         while (reader.Read())
         {
             var key = reader.GetString(0);
+            if (key == OidcRoleMapping.Marker)
+            {
+                yield return new KeyValuePair<string, string?>(key, reader.GetString(1));
+                continue;
+            }
 
             // A key that is no longer settable must not keep steering the service after an upgrade
             // removed it from the catalog.

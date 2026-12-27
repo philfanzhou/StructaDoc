@@ -33,6 +33,12 @@ using StructaDoc.Host.Settings;
 using StructaDoc.Host.Setup;
 using StructaDoc.Host.Workers;
 
+if (args.Contains(KeyRecoveryCommand.Flag, StringComparer.Ordinal))
+{
+    Environment.ExitCode = await KeyRecoveryCommand.RunAsync(args);
+    return;
+}
+
 if (BusinessDatabaseCommand.TryExtractArguments(args, out var migrationArguments))
 {
     Environment.ExitCode = await BusinessDatabaseCommand.ExecuteAsync(migrationArguments);
@@ -331,9 +337,13 @@ builder.Services.AddSingleton<ParseRunLeaseHeartbeat>();
 builder.Services.AddScoped<ParseRunExecutor>();
 builder.Services.AddScoped<LargePdfParseOrchestrator>();
 builder.Services.AddScoped<StructaDoc.Application.ParseRuns.IExportService, ExportService>();
-builder.Services.AddHostedService<ParseRunMaintenance>();
-builder.Services.AddHostedService<ParseRunExecution>();
-builder.Services.AddHostedService<ResourceCleanup>();
+// A restored instance can verify sign-in and downloads before resuming external jobs and deletes.
+if (!builder.Configuration.GetValue<bool>("Recovery:PauseWorkers"))
+{
+    builder.Services.AddHostedService<ParseRunMaintenance>();
+    builder.Services.AddHostedService<ParseRunExecution>();
+    builder.Services.AddHostedService<ResourceCleanup>();
+}
 // The multipart length limit no longer carries the upload rejection: the limit it used to restate
 // moves at runtime now, while this one is fixed at startup. It therefore sits at the catalog's own
 // ceiling for the key — the largest value a browser write can put in force — plus the multipart
@@ -360,6 +370,7 @@ foreach (var (section, detail) in settingsStartupFault.Faults)
 // The control plane is migrated first and unconditionally: administration must be reachable even
 // when the configured business database is not, and it is what an administrator uses to fix that.
 await app.Services.ApplyControlPlaneMigrationsAsync(app.Lifetime.ApplicationStopping);
+await OidcRoleMapping.AdoptAsync(app.Services, settingsConfiguration, app.Lifetime.ApplicationStopping);
 // A business database an administrator pointed at from the browser can be absent, refuse the
 // credentials, or be a server this build cannot migrate, and none of that is visible until the
 // service starts. Stopping here would take away the administration area, which is the only place it

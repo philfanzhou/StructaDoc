@@ -11,16 +11,11 @@ recorded, where it is stored, what it never contains, and what operating it mean
 
 ## Storage
 
-Audit rows live in the control-plane SQLite database, in the `service_audit_logs` table created by
-the control-plane migration `20260930101059_AddServiceMantleManagementAudit`. They are applied by the
-existing control-plane migration entry at startup and by the first step of the one-shot migration
-command; no new entry point exists.
-
-The business database cannot hold the audit trail: the library's audit mapping supports SQLite,
-PostgreSQL, and SQL Server but not MySQL or MariaDB, while StructaDoc's business database must
-support all four (ADR-0004). The control plane is always SQLite and already holds administrator
-accounts and settings, so the audit trail joins the existing backup recovery set
-(`/data/control.db`, storage, and the key ring as one unit).
+The control plane owns `service_audit_logs` alongside administrator accounts and settings.
+SQLite uses the control file. The [PostgreSQL profile](../deployment/postgresql-s3.md)
+uses `structadoc_control.service_audit_logs`. Both use the same audit contract.
+Startup and the one-shot migration command migrate the control plane first.
+Include it in every recovery set.
 
 ## Record Points
 
@@ -33,6 +28,7 @@ accounts and settings, so the audit trail joins the existing backup recovery set
 | 5 | Setting and OIDC setting writes and clears (including rejections) | `configuration.changed` | `configuration` (the key) |
 | 6 | Provider configuration creation, new versions, enable, disable | `structadoc.provider_config_*` | `structadoc.provider_config` |
 | 7 | System restart requests | `structadoc.restart_requested` | `service` |
+| 8 | [Offline recovery](../deployment/offline-recovery.md) committed | `structadoc.keys_recovered` | `structadoc.installation` |
 
 The outcome of each row is the operation's real result: `Success`, `Failure`, or `Denied` (a
 deployment-pinned setting write, for example, records `Denied`). The operator is the acting
@@ -40,8 +36,8 @@ administrator (`interactive_admin` source, the account's stable identifier, and 
 failed sign-in has no established identity, so it records the `anonymous` source with the submitted
 username as its only attribution.
 
-The one management action that happens without any operator is the setup claim: the account the
-claim produced is the identity the event carries.
+The setup claim carries the identity of the account it created. Offline key recovery
+uses the system operator `offline-recovery` and records no credentials or connection details.
 
 ## Metadata Allowlists
 

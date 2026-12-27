@@ -9,7 +9,7 @@ Administrators can manage the settings listed below under `/admin`, with their v
 
 ## Where Settings Live
 
-Stored settings are rows in the control-plane SQLite database, alongside administrator accounts and for the same reason: they must be readable before anything an administrator configures is reachable. A row exists only for a value an administrator chose. An absent row means the shipped default applies, which is not the same as a row holding that default, and clearing a setting deletes the row rather than writing an empty value.
+Stored settings live alongside administrator accounts in the control-plane database (PostgreSQL or SQLite). Clearing an ordinary setting removes its row. The OIDC role mapping has explicit stored defaults as described below.
 
 ## Precedence
 
@@ -18,7 +18,13 @@ Stored settings are rows in the control-plane SQLite database, alongside adminis
 3. the container image's own default, when running inside the image;
 4. the value the service ships with.
 
-Precedence is decided explicitly rather than by where a configuration source lands in a list. Host builders do not agree on that order, and the test host appends sources after the application has configured itself, so an ordering-based rule would mean one thing in production and another under test. Stored settings are layered above the application configuration, and any key the deployment pins is left out of that layer entirely: it keeps winning because nothing is ever put above it.
+For ordinary keys, the service omits deployment-pinned values from the database layer so they keep precedence regardless of host builder ordering.
+
+### OIDC administrator mapping
+
+On the first normal startup after upgrade, keep the existing deployment configuration in place. The host captures the effective `Oidc:RoleClaim` and `Oidc:AdministratorRole` together, including any environment or command-line overrides. The two rows, a private adoption marker and an audit event commit together. A subsequent boot uses those database values even if old overrides remain. An incomplete marked pair stops startup. Other settings, including the OIDC client secret, keep their usual precedence.
+
+Administrators can edit both fields in the OIDC panel. Clearing a field saves its shipped default (`role` or `structadoc-admin`). Restart to apply changes and verify with a new sign-in. Keep a working local administrator during the transition. A rollback to an older binary reinstates deployment precedence, so reconcile these two values before rolling back.
 
 Level 3 is decided the same way, and had to be: `appsettings.Container.json` first tried to take its place by source position, and the web host — which reads environment variables both before and after `appsettings.json` and then chains its host configuration on at the end — has no position that is above the repository's defaults and below the deployment's at once. The file landed under `appsettings.json`, and the image started against a read-only `/app/data`. It is now applied key by key, skipping every key an environment variable or argument supplied. See [Single Container](../deployment/single-container.md) for what the image puts there.
 
@@ -159,7 +165,7 @@ An address is stored without its trailing slash. An authority written with one a
 Everything an administrator adjusts from the browser reaches the service at the next restart and no earlier, which means one set of keys has to exist before the first restart can mean anything: the deployment layer. A minimal deployment supplies
 
 - the listening port or URL prefix (`ASPNETCORE_URLS`, `--urls`),
-- `ControlPlane__DatabasePath` and the Data Protection key ring location (`Authentication__DataProtectionKeysPath`, or the database key ring form with its own prerequisites),
+- `ControlPlane__Provider`, the matching `ControlPlane__DatabasePath` or `ControlPlane__PostgreSqlConnectionString`, and the Data Protection key ring location (`Authentication__DataProtectionKeysPath` or database persistence with its external root key),
 - `ReverseProxy__*`, because which peer may state a request's real scheme and host is a fact about the network in front of the container,
 - `Database__ApplyMigrationsOnStartup` when the deployment manages migrations itself,
 - bootstrap administrator credentials for the first start, and

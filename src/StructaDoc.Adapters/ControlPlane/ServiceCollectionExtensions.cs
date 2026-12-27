@@ -45,6 +45,14 @@ public static class ServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(options);
 
         options.Validate();
+        if (options.Provider == DatabaseProvider.PostgreSql)
+        {
+            optionsBuilder.UseNpgsql(options.ConnectionString, postgres => postgres
+                .MigrationsAssembly(DatabaseMigrationAssemblies.PostgreSql)
+                .MigrationsHistoryTable("__EFMigrationsHistory", ControlPlaneDbContext.PostgreSqlSchema));
+            return;
+        }
+
         optionsBuilder.UseSqlite(
             options.ConnectionString,
             sqlite => sqlite.MigrationsAssembly(DatabaseMigrationAssemblies.Sqlite));
@@ -58,10 +66,9 @@ public static class ServiceCollectionExtensions
 
         await using var scope = serviceProvider.CreateAsyncScope();
         var options = scope.ServiceProvider.GetRequiredService<ControlPlaneOptions>();
-        var directory = Path.GetDirectoryName(Path.GetFullPath(options.DatabasePath));
-        if (directory is not null)
+        if (options.Provider == DatabaseProvider.Sqlite)
         {
-            Directory.CreateDirectory(directory);
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(options.DatabasePath))!);
         }
 
         var dbContext = scope.ServiceProvider.GetRequiredService<ControlPlaneDbContext>();

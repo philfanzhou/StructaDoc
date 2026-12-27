@@ -44,11 +44,15 @@ Configuration is under `Oidc`:
 
 SignaCore and other standards-compliant OIDC Providers can be configured without Provider-specific business code. Inject `ClientSecret` through a deployment secret. A SignaCore client registers as Confidential with the authorization-code grant, registers the callback and post-logout URIs the administration page reports, and requests `openid profile` only — SignaCore publishes no `email` scope, so the shipped scope list's `email` entry is removed through `Oidc:Scopes`. The administrator role is whichever role value the deployment's accounts carry, mapped through `Oidc:AdministratorRole`; the role claim must arrive in the ID token, which is where SignaCore puts it.
 
+The first normal startup records both mapping fields in the control-plane database. Review them in the OIDC settings panel after upgrade or restore. Changes take effect after a restart and a new sign-in. See [Service Settings](service-settings.md#oidc-administrator-mapping).
+
 ## Control Plane
 
-Administrator accounts live in a dedicated SQLite database at `ControlPlane:DatabasePath`, default `./data/control.db` and `/data/control.db` in the image. It has no provider switch and needs no configuration.
-
-The separation is deliberate. The business database is something an administrator configures, so an administrator whose account lived there could not be used to configure it. Keeping the control plane local also means local sign-in still works while the business database is unreachable, which is when break-glass access matters.
+Administrator accounts live in the deployment-pinned control plane. SQLite defaults to
+`./data/control.db` or `/data/control.db` in the image. Local sign-in remains available
+when a separately hosted business database is unavailable. The [PostgreSQL and S3
+profile](../deployment/postgresql-s3.md) stores accounts in `structadoc_control.admin_users`.
+An outage of the shared PostgreSQL database also affects sign-in.
 
 Administrators are identified by a username, not an email address. The account is local to one deployment and never federated, so an email address would imply a mailbox the service neither verifies nor uses. A username is 3–64 characters of ASCII letters, digits, `.`, `_`, or `-`, starts and ends with a letter or digit, and is unique case-insensitively.
 
