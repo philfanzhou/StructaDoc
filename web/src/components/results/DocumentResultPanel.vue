@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import type { ParseArtifact } from '../../api'
 
 const props = defineProps<{
+  clean?: boolean
   runId: string
   artifacts: ParseArtifact[]
   loading: boolean
@@ -10,7 +11,7 @@ const props = defineProps<{
 }>()
 
 const hasMarkdown = computed(() => props.artifacts.some(artifact => artifact.type === 'markdown'))
-const previewUrl = computed(() => `/api/v1/parse-runs/${props.runId}/markdown/preview`)
+const previewUrl = computed(() => `/api/v1/parse-runs/${props.runId}/markdown/preview${props.clean ? '?mode=clean' : ''}`)
 </script>
 
 <template>

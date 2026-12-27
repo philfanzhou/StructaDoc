@@ -8,6 +8,11 @@ public interface IExportService
         Guid parseRunId,
         ResourceAccessContext access,
         CancellationToken cancellationToken = default);
+    Task<ResultContent?> CreateCleanAsync(
+        Guid parseRunId,
+        string format,
+        ResourceAccessContext access,
+        CancellationToken cancellationToken = default);
     Task<ResultContent?> CreateAsync(
         Guid parseRunId,
         string format,
