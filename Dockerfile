@@ -82,6 +82,7 @@ RUN if [ -n "${APT_MIRROR}" ]; then \
         fonts-liberation2 \
         fonts-noto-cjk \
         fonts-noto-core \
+        poppler-utils \
         libreoffice-calc-nogui \
         libreoffice-core-nogui \
         libreoffice-impress-nogui \

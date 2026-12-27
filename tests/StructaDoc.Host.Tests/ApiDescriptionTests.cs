@@ -568,7 +568,7 @@ public sealed class ApiDescriptionTests
     [InlineData(
             "/api/v1/parse-runs/{parseRunId}/markdown",
             "get",
-            "Returns the stored Markdown Artifact without rendering it.")]
+            "Returns original Markdown or the opt-in clean view.")]
     [InlineData(
             "/api/v1/parse-runs/{parseRunId}/markdown/preview",
             "get",

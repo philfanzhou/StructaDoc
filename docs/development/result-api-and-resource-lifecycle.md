@@ -85,3 +85,30 @@ deletion retry observe an active Run, or loses and reports the Document unavaila
 can never acquire new work after its object-reference snapshot was taken.
 
 Persistent Cleanup Jobs make failed deletion observable and retryable; they do not hide object-storage failures behind prematurely removed database rows.
+
+## Optional reading view
+
+The Markdown download, HTML preview and Markdown, HTML and ZIP exports accept
+`?mode=original` (also the default) or `?mode=clean`. Successful responses identify the
+choice in `X-StructaDoc-Mode`. Unknown or repeated values and clean PDF requests return
+400. Download and export permissions are unchanged. The workspace switch applies to
+the document preview and text exports. PDF, resources, blocks, search, provider output
+and stored Markdown stay original. Clean preview validators hash the actual rendered bytes.
+
+Version 1 appends page labels and explicit business identifiers from header/footer blocks
+in a page summary, preserving punctuation and leading zeros. It checks same-page text,
+captions and footnotes first. Unrecognized margins remain available in the blocks view.
+Only an adjacent, standalone short line above a uniquely referenced chart on a single-image
+page can move to empty image alt text. The text center must be near the top inside the
+chart with at least 75% coverage. A normalized ink comparison of the source PDF page
+and actual asset must also pass. This is conservative visual evidence, not OCR or a
+guarantee of semantic identity. Debug decisions identify the rule version, page, sequence,
+action and reason without logging document text. Switch back to original for transcription.
+
+No model call, migration or reparse is used. The image includes poppler-utils.
+A missing renderer, unsupported crop, ambiguous link, failed proof or missing source
+keeps the text. Verification uses up to 12 candidate images per request within the HTML
+inline budget, a 32 MiB source PDF limit, two renderer slots and five seconds per attempt.
+Documents above four million Markdown characters or ten thousand blocks retain the
+original view. On rollback, clients should check the mode response header before
+assuming an older server honored the request.

@@ -9,7 +9,7 @@ using StructaDoc.Application.ParseRuns;
 
 namespace StructaDoc.Host.ParseRuns;
 
-public sealed class ExportService : IExportService
+public sealed partial class ExportService : IExportService
 {
     // Increment this whenever HTML rendering, link rewriting, or asset inlining changes. Existing
     // entity tags must stop validating when the same inputs would render different bytes.
@@ -23,6 +23,7 @@ public sealed class ExportService : IExportService
 
     private const long MaximumInlinedAssetItemBytes = 8L * 1024 * 1024;
 
+    private readonly ILogger<ExportService>? logger;
     private readonly IResultReadService results;
     private readonly IDocumentReadService documents;
 
@@ -36,10 +37,12 @@ public sealed class ExportService : IExportService
     public ExportService(
         IResultReadService results,
         IDocumentReadService documents,
-        ExportOptions options)
+        ExportOptions options,
+        ILogger<ExportService>? logger = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         options.Validate();
+        this.logger = logger;
         this.results = results;
         this.documents = documents;
         temporaryPath = Path.GetFullPath(options.TemporaryPath);
@@ -73,18 +76,32 @@ public sealed class ExportService : IExportService
         return Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
     }
 
-    public async Task<ResultContent?> CreateAsync(
+    public Task<ResultContent?> CreateAsync(
         Guid parseRunId,
         string format,
         ResourceAccessContext access,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        CreateCoreAsync(parseRunId, format, access, false, cancellationToken);
+
+    public Task<ResultContent?> CreateCleanAsync(
+        Guid parseRunId,
+        string format,
+        ResourceAccessContext access,
+        CancellationToken cancellationToken = default) =>
+        CreateCoreAsync(parseRunId, format, access, true, cancellationToken);
+
+    private async Task<ResultContent?> CreateCoreAsync(
+        Guid parseRunId, string format, ResourceAccessContext access, bool clean, CancellationToken cancellationToken)
     {
         switch (format.ToLowerInvariant())
         {
+            case "markdown" when clean:
+                var view = await ReadViewAsync(parseRunId, access, true, cancellationToken);
+                return view is null ? null : FromBytes(Encoding.UTF8.GetBytes(view), "clean.md", "text/markdown; charset=utf-8");
             case "markdown": return await results.OpenMarkdownAsync(parseRunId, access, cancellationToken);
             case "pdf": return await CreatePdfAsync(parseRunId, access, cancellationToken);
-            case "html": return await CreateHtmlAsync(parseRunId, access, cancellationToken);
-            case "zip": return await CreateZipAsync(parseRunId, access, cancellationToken);
+            case "html": return await CreateHtmlAsync(parseRunId, access, clean, cancellationToken);
+            case "zip": return await CreateZipAsync(parseRunId, access, clean, cancellationToken);
             default: throw new ArgumentOutOfRangeException(nameof(format));
         }
     }
@@ -123,9 +140,10 @@ public sealed class ExportService : IExportService
     private async Task<ResultContent?> CreateHtmlAsync(
         Guid parseRunId,
         ResourceAccessContext access,
+        bool clean,
         CancellationToken cancellationToken)
     {
-        var markdown = await ReadMarkdownAsync(parseRunId, access, cancellationToken);
+        var markdown = await ReadViewAsync(parseRunId, access, clean, cancellationToken);
         if (markdown is null) return null;
         var exportAssets = OrderExportAssets(
             await results.ListAssetsForExportAsync(parseRunId, access, cancellationToken) ?? []);
@@ -146,9 +164,10 @@ public sealed class ExportService : IExportService
     private async Task<ResultContent?> CreateZipAsync(
         Guid parseRunId,
         ResourceAccessContext access,
+        bool clean,
         CancellationToken cancellationToken)
     {
-        var markdown = await ReadMarkdownAsync(parseRunId, access, cancellationToken);
+        var markdown = await ReadViewAsync(parseRunId, access, clean, cancellationToken);
         if (markdown is null) return null;
         var exportAssets = await results.ListAssetsForExportAsync(parseRunId, access, cancellationToken) ?? [];
         var assets = exportAssets.Select(asset => asset.Metadata).ToArray();

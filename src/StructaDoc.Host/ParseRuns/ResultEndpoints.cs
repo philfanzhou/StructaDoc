@@ -51,11 +51,13 @@ public static class ResultEndpoints
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
         group.MapGet("/markdown", DownloadMarkdownAsync)
             .WithName("DownloadParseMarkdown")
+            .ProducesValidationProblem()
             .Produces<Stream>(StatusCodes.Status200OK, contentType: "text/markdown")
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
         group.MapGet("/markdown/preview", PreviewMarkdownAsync)
             .WithName("PreviewParseMarkdown")
+            .ProducesValidationProblem()
             .Produces<Stream>(StatusCodes.Status200OK, contentType: "text/html")
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
@@ -206,16 +208,21 @@ public static class ResultEndpoints
                 artifactId,
                 ResourceAccessContextFactory.Create(context.User),
                 cancellationToken));
-    /// <summary>Returns the stored Markdown Artifact without rendering it.</summary>
+    /// <summary>Returns original Markdown or the opt-in clean view.</summary>
     internal static Task<IResult> DownloadMarkdownAsync(
         Guid parseRunId,
         HttpContext context,
         IResultReadService service,
-        CancellationToken cancellationToken) => DownloadAsync(
-            parseRunId,
-            context,
-            () => service.OpenMarkdownAsync(parseRunId, ResourceAccessContextFactory.Create(context.User), cancellationToken),
-            inline: true);
+        IExportService exports,
+        string? mode,
+        CancellationToken cancellationToken)
+    {
+        if (!ResultMode.Valid(context, mode)) return Task.FromResult(ResultMode.Invalid());
+        var access = ResourceAccessContextFactory.Create(context.User);
+        return DownloadAsync(parseRunId, context, () => mode == "clean"
+            ? exports.CreateCleanAsync(parseRunId, "markdown", access, cancellationToken)
+            : service.OpenMarkdownAsync(parseRunId, access, cancellationToken), inline: true);
+    }
 
     /// <summary>The Markdown result rendered as a self-contained HTML page, for display rather than for saving.</summary>
     /// <remarks>
@@ -235,11 +242,16 @@ public static class ResultEndpoints
         Guid parseRunId,
         HttpContext context,
         IExportService exports,
+        string? mode,
         CancellationToken cancellationToken)
     {
         try
         {
             var access = ResourceAccessContextFactory.Create(context.User);
+            if (!ResultMode.Valid(context, mode)) return ResultMode.Invalid();
+            if (mode == "clean")
+                return await DownloadAsync(parseRunId, context,
+                    () => exports.CreateCleanAsync(parseRunId, "html", access, cancellationToken), inline: true);
             var fingerprint = await exports.GetHtmlEntityTagAsync(parseRunId, access, cancellationToken);
             if (fingerprint is null) return NotFound(parseRunId);
 

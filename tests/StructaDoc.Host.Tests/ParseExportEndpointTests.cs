@@ -29,6 +29,30 @@ public sealed class ParseExportEndpointTests(HostWebApplicationFactory factory)
         [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x01, 0x02, 0x03];
 
     [Fact]
+    public async Task Reading_modes_share_authorization_and_reject_unknown_or_repeated_values()
+    {
+        using var client = factory.CreateClient();
+        await client.LoginAsAdministratorAsync();
+        var run = await SeedSucceededRunAsync(sourceIsPdf: true);
+        var url = $"/api/v1/parse-runs/{run:D}/";
+        var token = TestContext.Current.CancellationToken;
+        var original = await client.GetByteArrayAsync(url + "markdown", token);
+        Assert.Equal(original, await client.GetByteArrayAsync(url + "markdown?mode=original", token));
+        foreach (var path in new[] { "markdown", "markdown/preview", "exports/markdown", "exports/html", "exports/zip" })
+        {
+            using var response = await client.GetAsync(url + path + "?mode=clean", token);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal("clean", response.Headers.GetValues("X-StructaDoc-Mode").Single());
+            foreach (var invalid in new[] { "full", "original&mode=clean" })
+            {
+                using var bad = await client.GetAsync(url + path + "?mode=" + invalid, token);
+                Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+            }
+        }
+        Assert.Equal(original, await client.GetByteArrayAsync(url + "markdown", token));
+    }
+
+    [Fact]
     public async Task Zip_export_points_markdown_at_its_bundled_assets()
     {
         using var client = factory.CreateClient();
@@ -758,6 +782,13 @@ public sealed class ParseExportEndpointTests(HostWebApplicationFactory factory)
             ResourceAccessContext access,
             CancellationToken cancellationToken = default) =>
             Task.FromResult<string?>(Fingerprint);
+
+        public Task<ResultContent?> CreateCleanAsync(
+            Guid parseRunId,
+            string format,
+            ResourceAccessContext access,
+            CancellationToken cancellationToken = default) =>
+            CreateAsync(parseRunId, format, access, cancellationToken);
 
         public Task<ResultContent?> CreateAsync(
             Guid parseRunId,

@@ -169,6 +169,7 @@ async function createParse() {
 // ---------------------------------------------------------------------------------------------
 
 type ResultTab = 'document' | 'blocks' | 'layout' | 'resources'
+const clean = ref(false)
 const resultTab = ref<ResultTab>('document')
 type ResultTabState = {
   runId?: string
@@ -596,7 +597,7 @@ onMounted(() => Promise.all([loadDocuments(), loadParseExecution()]))
       <template v-if="selectedRun">
         <div v-if="selectedRun.errorMessage" class="inline-error">{{ selectedRun.errorCode }}：{{ selectedRun.errorMessage }}</div>
         <div v-if="canCancelRun" class="run-actions"><button class="secondary" :disabled="busy" @click="cancelRun(selectedRun)">取消解析</button><span>StructaDoc 会停止本地处理，但已提交给外部解析服务的任务可能继续运行。</span></div>
-        <div class="export-row"><span>导出</span><a v-for="format in ['markdown','html','zip','pdf']" :key="format" :href="`/api/v1/parse-runs/${selectedRun.id}/exports/${format}`">{{ format.toUpperCase() }}</a></div>
+        <div class="export-row"><label><input type="checkbox" v-model="clean"> 阅读版</label><span>导出</span><a v-for="format in ['markdown','html','zip','pdf']" :key="format" :href="`/api/v1/parse-runs/${selectedRun.id}/exports/${format}${clean && format !== 'pdf' ? '?mode=clean' : ''}`">{{ format.toUpperCase() }}</a></div>
 
         <nav class="result-tabs">
           <button :class="{ active: resultTab === 'document' }" @click="showTab('document')">文档</button>
@@ -606,6 +607,7 @@ onMounted(() => Promise.all([loadDocuments(), loadParseExecution()]))
         </nav>
 
         <DocumentResultPanel
+          :clean="clean"
           v-if="tabStates.document.activated"
           v-show="resultTab === 'document'"
           :key="selectedRun.id"

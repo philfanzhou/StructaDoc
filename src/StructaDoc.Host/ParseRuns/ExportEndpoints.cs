@@ -53,12 +53,15 @@ public static class ExportEndpoints
     internal static async Task<IResult> ExportAsync(
         Guid parseRunId,
         string format,
+        string? mode,
         HttpContext context,
         IResultReadService readService,
         IDocumentAuthorizationService authorization,
         IExportService exports,
         CancellationToken cancellationToken)
     {
+        if (!ResultMode.Valid(context, mode) || (mode == "clean" && format.Equals("pdf", StringComparison.OrdinalIgnoreCase)))
+            return ResultMode.Invalid();
         if (!Formats.Contains(format, StringComparer.OrdinalIgnoreCase))
             return Results.ValidationProblem(
                 new Dictionary<string,
@@ -76,7 +79,9 @@ public static class ExportEndpoints
                 statusCode: 404,
                 title: "Parse Run not found",
                 detail: "The Parse Run does not exist or cannot be exported by the current subject.");
-        var export = await exports.CreateAsync(parseRunId, format, access, cancellationToken);
+        var export = mode == "clean"
+            ? await exports.CreateCleanAsync(parseRunId, format, access, cancellationToken)
+            : await exports.CreateAsync(parseRunId, format, access, cancellationToken);
         if (export is null)
             return Results.Problem(
                 statusCode: 409,
