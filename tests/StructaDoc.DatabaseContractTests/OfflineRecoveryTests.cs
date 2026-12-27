@@ -1,5 +1,7 @@
 using System.Text.Json;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using StructaDoc.Adapters.Authentication;
 using StructaDoc.Adapters.ControlPlane;
@@ -9,6 +11,7 @@ using StructaDoc.Adapters.Persistence.Entities;
 using StructaDoc.Application.Settings;
 using StructaDoc.Domain.ParseRuns;
 using StructaDoc.Host.Migrations;
+using StructaDoc.Host.Settings;
 using Testcontainers.PostgreSql;
 
 namespace StructaDoc.DatabaseContractTests;
@@ -31,11 +34,12 @@ public sealed class OfflineRecoveryTests
         {
             await PostgreSqlControlPlaneTests.VerifyAsync(connection);
             var services = new ServiceCollection();
-            services.AddControlPlane(new ControlPlaneOptions
+            var options = new ControlPlaneOptions
             {
                 Provider = DatabaseProvider.PostgreSql,
                 PostgreSqlConnectionString = connection,
-            });
+            };
+            services.AddControlPlane(options);
             services.AddPersistenceMigrationServices(new DatabaseOptions
             {
                 Provider = DatabaseProvider.PostgreSql,
@@ -47,6 +51,12 @@ public sealed class OfflineRecoveryTests
             var control = scope.ServiceProvider.GetRequiredService<ControlPlaneDbContext>();
             var admin = await control.AdminUsers.AsNoTracking().SingleAsync(ct);
             var now = DateTime.UtcNow;
+            var protector = new DataProtectionSettingSecretProtector(new EphemeralDataProtectionProvider());
+            string[] legacy = ["--Oidc:AdministratorRole=admin", "--Oidc:RoleClaim=groups"];
+            SettingsConfiguration Load(params string[] args) => SettingsConfiguration.Create(
+                new ConfigurationBuilder().AddCommandLine(args).Build(), options, args, protector, new StartupFault());
+            await OidcRoleMapping.AdoptAsync(provider, Load(legacy), ct);
+
             control.Settings.Add(new SettingEntity
             {
                 Key = SettingCatalog.OidcClientSecret,
@@ -163,7 +173,12 @@ public sealed class OfflineRecoveryTests
             Assert.NotEqual(admin.SecurityStamp, restoredAdmin.SecurityStamp);
             Assert.Equal(admin.Id, (await control.SetupClaims.SingleAsync(ct)).AdministratorId);
             Assert.False(await control.Settings.AnyAsync(s => s.Key == SettingCatalog.OidcClientSecret, ct));
-            Assert.Equal("6", (await control.Settings.SingleAsync(ct)).Value);
+            var settings = await control.Settings.AsNoTracking().ToDictionaryAsync(s => s.Key, s => s.Value, ct);
+            Assert.Equal("admin", settings[SettingCatalog.OidcAdministratorRole]);
+            Assert.Equal("groups", settings[SettingCatalog.OidcRoleClaim]);
+            Assert.Equal("6", settings[SettingCatalog.ParseMaxConcurrency]);
+            Assert.Equal("admin", Load().Effective[SettingCatalog.OidcAdministratorRole]);
+            Assert.Equal("groups", Load("--Oidc:RoleClaim=stale").Effective[SettingCatalog.OidcRoleClaim]);
             Assert.Equal("other", await db.Database.SqlQueryRaw<string>(
                 "SELECT service_id AS \"Value\" FROM service_data_protection_keys").SingleAsync(ct));
             Assert.Equal(1, await control.Database.SqlQueryRaw<int>(

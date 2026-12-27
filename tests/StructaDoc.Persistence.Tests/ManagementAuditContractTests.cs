@@ -231,6 +231,53 @@ public sealed class ManagementAuditContractTests
                 "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'service_audit_logs'"));
     }
 
+    [Fact]
+    public async Task DeploymentRoleIsAdoptedOnceAndAdministratorChangesSurviveRestart()
+    {
+        using var deployment = new ControlPlaneDeployment();
+        await deployment.MigrateAsync();
+        var ct = TestContext.Current.CancellationToken;
+        var protector = new FakeSettingSecretProtector();
+        var actor = new SettingActor(Guid.NewGuid().ToString("D"), "operator");
+        string[] legacy = ["--Oidc:AdministratorRole=admin", "--Oidc:RoleClaim=groups", "--Oidc:Authority=https://issuer.test"];
+        SettingsConfiguration Load(params string[] args) => SettingsConfiguration.Create(
+            new ConfigurationBuilder().AddCommandLine(args).Build(), deployment.Options, args, protector, new StartupFault());
+        SettingsService Service(SettingsConfiguration config) => new(
+            deployment.DbContext, config, protector, deployment.AuditRecorder, [], NullLogger<SettingsService>.Instance);
+
+        // A deployment pin used to hide this older database value.
+        deployment.DbContext.Settings.Add(new StructaDoc.Adapters.ControlPlane.Entities.SettingEntity
+        {
+            Key = SettingCatalog.OidcAdministratorRole,
+            Value = "dormant",
+            UpdatedAtUtc = DateTime.UtcNow,
+            UpdatedBy = "old",
+        });
+        await deployment.DbContext.SaveChangesAsync(ct);
+        deployment.DbContext.ChangeTracker.Clear();
+        await OidcRoleMapping.AdoptAsync(deployment.Provider, Load(legacy), ct);
+        var adopted = Load();
+        Assert.Equal("admin", adopted.Effective[SettingCatalog.OidcAdministratorRole]);
+        Assert.Equal("groups", adopted.Effective[SettingCatalog.OidcRoleClaim]);
+        var pinned = Load(legacy);
+        Assert.False(pinned.IsManagedExternally(SettingCatalog.OidcAdministratorRole));
+        Assert.False(pinned.IsManagedExternally(SettingCatalog.OidcRoleClaim));
+        Assert.True(pinned.IsManagedExternally("Oidc:Authority"));
+        var service = Service(pinned);
+        Assert.Equal(SettingWriteStatus.Succeeded, (await service.SetAsync(
+            SettingCatalog.OidcAdministratorRole, "editors", actor, DateTime.UtcNow, ct)).Status);
+        Assert.Equal(SettingWriteStatus.Succeeded, (await service.SetAsync(
+            SettingCatalog.OidcRoleClaim, "", actor, DateTime.UtcNow, ct)).Status);
+        await OidcRoleMapping.AdoptAsync(deployment.Provider, Load(legacy), ct);
+        foreach (var restored in new[] { Load(legacy), Load() })
+        {
+            Assert.Equal("editors", restored.Effective[SettingCatalog.OidcAdministratorRole]);
+            Assert.Equal("role", restored.Effective[SettingCatalog.OidcRoleClaim]);
+        }
+
+        Assert.Equal(3, await deployment.CountAuditRowsAsync());
+    }
+
     private sealed class ControlPlaneDeployment : IDisposable
     {
         private readonly string directory = Path.Combine(
@@ -258,7 +305,7 @@ public sealed class ManagementAuditContractTests
         public ManagementAuditRecorder AuditRecorder =>
             Provider.GetRequiredService<ManagementAuditRecorder>();
 
-        private ServiceProvider Provider { get; }
+        public ServiceProvider Provider { get; }
 
         // The same entry Program.cs and the migration command use.
         public async Task MigrateThroughOrdinaryEntryAsync() =>

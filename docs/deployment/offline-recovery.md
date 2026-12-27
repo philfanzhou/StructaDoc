@@ -72,7 +72,9 @@ An upstream job may still be running or have incurred a charge.
   Reconcile external task IDs and billing before manually submitting new work.
   Supply replacement Provider credentials, verify endpoints, then explicitly restore
   enabled and default selection. Reconfigure OIDC with the same issuer and subjects,
-  a new client secret, and the original role mapping. Review deployment overrides,
+  and supply a new client secret. Verify the restored role claim and administrator
+  role under OIDC settings. Backups made before the first successful mapping import
+  still need the original mapping at startup. Review deployment overrides,
   including layout and recognition settings.
 - Remove recovery and bootstrap variables. Point both normal database connections
   and fresh S3 credentials at the restored copies. Set `STRUCTADOC_PAUSE_WORKERS=true`
