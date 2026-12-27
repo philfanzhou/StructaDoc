@@ -21,8 +21,11 @@ public static class ChartProof
             timeout.CancelAfter(TimeSpan.FromSeconds(5));
             var start = new ProcessStartInfo(OperatingSystem.IsWindows() ? "pdftoppm.exe" : "/usr/bin/pdftoppm")
             {
-                UseShellExecute = false, CreateNoWindow = true,
-                RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
                 ArgumentList = { "-f", page.ToString(CultureInfo.InvariantCulture), "-singlefile",
                     "-scale-to", "2000", "-png", "-" }
             };
@@ -53,7 +56,8 @@ public static class ChartProof
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { return false; }
         catch (Exception e) when (e is IOException or Win32Exception or InvalidOperationException or
-            DllNotFoundException or TypeInitializationException or ArgumentException) { return false; }
+            DllNotFoundException or TypeInitializationException or ArgumentException)
+        { return false; }
         finally { Slots.Release(); }
     }
 
@@ -112,26 +116,26 @@ public static class ChartProof
             return p.Alpha > 220 && p.Red + p.Green + p.Blue < 480;
         }
         for (int y = top; y <= bottom; y++)
-        for (int x = left; x <= right; x++)
-        {
-            if (!Ink(x, y)) continue;
-            x0 = Math.Min(x, x0);
-            x1 = Math.Max(x, x1);
-            y0 = Math.Min(y, y0);
-            y1 = Math.Max(y, y1);
-        }
+            for (int x = left; x <= right; x++)
+            {
+                if (!Ink(x, y)) continue;
+                x0 = Math.Min(x, x0);
+                x1 = Math.Max(x, x1);
+                y0 = Math.Min(y, y0);
+                y1 = Math.Max(y, y1);
+            }
         int width = x1 - x0 + 1, height = y1 - y0 + 1;
         if (width < 48 || height < 12 || x0 <= left || x1 >= right || y0 <= top || y1 >= bottom ||
             width < (right - left) * .70 || height < (bottom - top) * .46) return null;
         var bins = new double[48 * 8];
         int count = 0;
         for (int y = y0; y <= y1; y++)
-        for (int x = x0; x <= x1; x++)
-        {
-            if (!Ink(x, y)) continue;
-            bins[(y - y0) * 8 / height * 48 + (x - x0) * 48 / width] += 1d / (width * height);
-            count++;
-        }
+            for (int x = x0; x <= x1; x++)
+            {
+                if (!Ink(x, y)) continue;
+                bins[(y - y0) * 8 / height * 48 + (x - x0) * 48 / width] += 1d / (width * height);
+                count++;
+            }
         return count > width * height * .06 && count < width * height * .60 ? new(width, height, bins) : null;
     }
 }

@@ -43,7 +43,8 @@ public sealed class ReadingViewTests
         }
         blocks.Add(Block(2, "image", "", Chart) with
         {
-            Caption = "Figure 1. Observation", Footnote = position == "footnote" ? id : null
+            Caption = "Figure 1. Observation",
+            Footnote = position == "footnote" ? id : null
         });
         source += Figure;
         if (position != "footnote") blocks.Add(Block(3, position, id));
