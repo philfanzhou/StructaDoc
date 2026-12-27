@@ -306,3 +306,7 @@ Never log Provider tokens, OIDC tokens, storage credentials, presigned URL queri
 - role-based API-only/Worker-only startup modes for the same image.
 
 These additions must preserve current status, lease, idempotency, and recovery semantics.
+
+## Cleanup receipts
+
+Cancellation must reach a terminal run before document retirement. The caller can reconcile lost submission and cleanup responses using [caller-scoped receipts](../development/result-api-and-resource-lifecycle.md#recovering-lost-responses). A cleanup worker refuses live targets and preserves objects referenced outside the deletion set. The independent [storage inventory](../development/file-storage.md#inventory-and-recovery) does not advance run state.

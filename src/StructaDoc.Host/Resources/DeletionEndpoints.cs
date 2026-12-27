@@ -26,7 +26,7 @@ public static class DeletionEndpoints
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
-        return endpoints;
+        return endpoints.MapCleanupStatus();
     }
 
     private static async Task<IResult> DeleteDocumentAsync(
@@ -43,7 +43,7 @@ public static class DeletionEndpoints
         return ToResult(
             await service.RequestDocumentDeletionAsync(
                 id,
-                ResourceAccessContextFactory.Create(context.User),
+                DeletionAccess(context),
                 clock.GetUtcNow().UtcDateTime,
                 cancellationToken));
     }
@@ -62,10 +62,17 @@ public static class DeletionEndpoints
         return ToResult(
             await service.RequestParseRunDeletionAsync(
                 id,
-                ResourceAccessContextFactory.Create(context.User),
+                DeletionAccess(context),
                 clock.GetUtcNow().UtcDateTime,
                 cancellationToken));
     }
+
+    private static ResourceAccessContext DeletionAccess(HttpContext context) =>
+        ResourceAccessContextFactory.Create(context.User) with
+        {
+            Exclusive = context.Request.Headers.ContainsKey("X-Require-Exclusive"),
+            UnattachedOnly = context.Request.Headers["X-Require-Exclusive"] == "unattached"
+        };
 
     private static IResult ToResult(ResourceDeletionResult result) => result.Status switch
     {

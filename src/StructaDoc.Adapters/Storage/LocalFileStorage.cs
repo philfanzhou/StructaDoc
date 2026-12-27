@@ -9,6 +9,7 @@ public sealed class LocalFileStorage
 {
     private const int BufferSize = 64 * 1024;
     private readonly string rootPath;
+    internal string Identity => Resources.LifecycleIdentity.Hash("local", rootPath);
     private readonly string stagingPath;
 
     public LocalFileStorage(FileStorageOptions options)

@@ -31,6 +31,18 @@ public sealed class ResourceCleanupTests
             "ResourceCleanup.ProcessOneAsync was not found by the test harness.");
 
     [Fact]
+    public async Task A_live_document_blocks_a_stale_cleanup_receipt()
+    {
+        var now = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var (clock, storage) = Prepare(now);
+        await using var environment = await CleanupTestEnvironment.CreateAsync(clock, storage);
+        var seeded = await environment.SeedDocumentJobAsync(now, live: true);
+        await ProcessOneAsync(environment.CreateWorker(), TestContext.Current.CancellationToken);
+        Assert.Equal(0, storage.DeletionCalls);
+        Assert.Equal(CleanupJobStatuses.RetryWait, (await environment.LoadJobAsync(seeded.Job.Id)).Status);
+    }
+
+    [Fact]
     public async Task Late_failure_after_reclaim_completion_cannot_overwrite_the_terminal_state()
     {
         var startUtc = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
@@ -42,7 +54,7 @@ public sealed class ResourceCleanupTests
 
         // Attempt A claims the job (concurrency version 1) and parks inside its first deletion.
         var attemptA = ProcessOneAsync(worker, CancellationToken.None);
-        await storage.DeletedAsync(sequence: 0);
+        await storage.DeletedAsync(sequence: 0).WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
 
         // The reclaim deadline lapses; attempt B claims (version 2) and completes (version 3).
         clock.AdvanceTo(startUtc.AddMinutes(6));
@@ -75,7 +87,7 @@ public sealed class ResourceCleanupTests
         var worker = environment.CreateWorker();
 
         var attemptA = ProcessOneAsync(worker, CancellationToken.None);
-        await storage.DeletedAsync(sequence: 0);
+        await storage.DeletedAsync(sequence: 0).WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
 
         // Attempt B reclaims (version 2) and parks inside its own first deletion.
         clock.AdvanceTo(startUtc.AddMinutes(6));
@@ -136,7 +148,7 @@ public sealed class ResourceCleanupTests
         using var cancellation = new CancellationTokenSource();
 
         var attemptA = ProcessOneAsync(worker, cancellation.Token);
-        await storage.DeletedAsync(sequence: 0);
+        await storage.DeletedAsync(sequence: 0).WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
         cancellation.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => attemptA);
 
@@ -390,21 +402,21 @@ public sealed class ResourceCleanupTests
                 nowUtc);
         }
 
-        public async Task<SeededCleanupJob> SeedDocumentJobAsync(DateTime nowUtc)
+        public async Task<SeededCleanupJob> SeedDocumentJobAsync(DateTime nowUtc, bool live = false)
         {
             var parseRunId = Guid.NewGuid();
             return await SeedAsync(
                 CleanupTargetTypes.Document,
                 parseRunId,
                 ["documents/original.pdf", $"parse-runs/{parseRunId:N}/provider/result.zip"],
-                nowUtc);
+                nowUtc, live);
         }
 
         private async Task<SeededCleanupJob> SeedAsync(
             string targetType,
             Guid parseRunId,
             IReadOnlyList<string> storageRefs,
-            DateTime nowUtc)
+            DateTime nowUtc, bool live = false)
         {
             await using var scope = serviceProvider.CreateAsyncScope();
             var dbContext = scope.ServiceProvider.GetRequiredService<StructaDocDbContext>();
@@ -417,6 +429,8 @@ public sealed class ResourceCleanupTests
                 Extension = ".pdf",
                 SizeBytes = 128,
                 Sha256 = new string('a', 64),
+                LifecycleState = !live && targetType == CleanupTargetTypes.Document
+                    ? ResourceLifecycleStates.DeletionPending : ResourceLifecycleStates.Active,
                 StorageRef = "documents/original.pdf",
                 CreatedAtUtc = nowUtc,
             });
@@ -424,6 +438,7 @@ public sealed class ResourceCleanupTests
             {
                 Id = parseRunId,
                 DocumentId = documentId,
+                LifecycleState = ResourceLifecycleStates.DeletionPending,
                 Status = ParseRunStatuses.Succeeded,
                 ProviderType = "test-provider",
                 ProviderConfigId = Guid.NewGuid(),

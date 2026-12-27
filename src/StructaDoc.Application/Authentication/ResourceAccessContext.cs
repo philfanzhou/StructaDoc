@@ -9,6 +9,9 @@ public sealed record ResourceAccessContext(
     string? Issuer,
     string? Subject)
 {
+    public bool Exclusive { get; init; }
+    public bool UnattachedOnly { get; init; }
+
     // Workers and other in-process callers act on resources nobody requested, so they carry no
     // principal and are not bounded by one.
     public static ResourceAccessContext System { get; } = new(

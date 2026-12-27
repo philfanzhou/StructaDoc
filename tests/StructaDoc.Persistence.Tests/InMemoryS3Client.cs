@@ -59,6 +59,8 @@ internal sealed class InMemoryS3Client : AmazonS3Client
 
         var response = new GetObjectMetadataResponse
         {
+            ETag = Tag(stored),
+            LastModified = Modified,
             ContentLength = stored.Content.Length,
         };
         response.Metadata["sha256"] = stored.Sha256;
@@ -86,6 +88,9 @@ internal sealed class InMemoryS3Client : AmazonS3Client
 
         var response = new GetObjectResponse
         {
+            ETag = Tag(stored),
+            LastModified = Modified,
+            ContentLength = stored.Content.Length,
             ResponseStream = OpenResponse(stored.Content),
         };
         return Task.FromResult(response);
@@ -124,6 +129,37 @@ internal sealed class InMemoryS3Client : AmazonS3Client
         cancellationToken.ThrowIfCancellationRequested();
         objects.Remove(key);
         return Task.FromResult(new DeleteObjectResponse());
+    }
+
+    public DateTime Modified { get; set; } = DateTime.UtcNow.AddDays(-10);
+    private static string Tag(StoredObject obj) => "\"" + obj.Sha256 + "\"";
+
+    public override Task<ListObjectsV2Response> ListObjectsV2Async(ListObjectsV2Request request,
+        CancellationToken cancellationToken = default) => Task.FromResult(new ListObjectsV2Response
+        {
+            IsTruncated = false,
+            S3Objects = objects.Where(x => x.Key.StartsWith(request.Prefix, StringComparison.Ordinal))
+                .Select(x => new S3Object
+                {
+                    Key = x.Key,
+                    LastModified = Modified,
+                    Size = x.Value.Content.Length,
+                    ETag = Tag(x.Value)
+                }).ToList()
+        });
+
+    public override Task<GetObjectResponse> GetObjectAsync(GetObjectRequest request, CancellationToken cancellationToken = default)
+    {
+        Assert.Equal(Tag(objects[request.Key]), request.EtagToMatch);
+        return GetObjectAsync(request.BucketName, request.Key, cancellationToken);
+    }
+
+    public override Task<DeleteObjectResponse> DeleteObjectAsync(DeleteObjectRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        Assert.Equal(Tag(objects[request.Key]), request.IfMatch);
+        objects.Remove(request.Key);
+        return Task.FromResult(new DeleteObjectResponse { HttpStatusCode = HttpStatusCode.NoContent });
     }
 
     private sealed record StoredObject(byte[] Content, string Sha256);

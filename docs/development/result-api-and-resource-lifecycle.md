@@ -112,3 +112,15 @@ inline budget, a 32 MiB source PDF limit, two renderer slots and five seconds pe
 Documents above four million Markdown characters or ten thousand blocks retain the
 original view. On rollback, clients should check the mode response header before
 assuming an older server honored the request.
+
+## Recovering lost responses
+
+An API client may supply a UUID in `Idempotency-Key` on document upload. Replaying the same original name and bytes returns the same live document. A conflicting or unavailable reservation returns 409. A receipt is reserved before storage writes. A lost commit acknowledgement never triggers immediate deletion of a possibly published original.
+
+- `GET /api/v1/uploads/{key}` returns the requesting client's upload state and the document ID when attached.
+- `GET /api/v1/documents/{id}/submissions/{key}` resolves a parse key submitted as a UUID in compact N format by the exclusive owner.
+- `GET /api/v1/documents/{id}/cleanup` and `GET /api/v1/parse-runs/{id}/cleanup` return the requesting principal's job ID, status and attempts. Administrators may inspect jobs. A 202 is pending. A 404 alone proves nothing about physical deletion.
+- A client doing compensation sends `X-Require-Exclusive: true` on cancellation and deletion. Only use a dedicated API identity. Shared grants preclude exclusive cleanup. Document deletion with `unattached` additionally requires zero runs.
+- Administrators can inspect counts and redacted review records at `GET /api/v1/admin/cleanup`. No endpoint forces deletion of an unknown object.
+
+Apply the ResourceLifecycle migration for the configured provider before updating clients. Keep receipts across rollbacks. Restore the database and storage as a pair under `Recovery__PauseWorkers=true`. See [storage operations](file-storage.md).

@@ -17,7 +17,7 @@ namespace StructaDoc.Migrations.MySql.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.11")
+                .HasAnnotation("ProductVersion", "10.0.13")
                 .HasAnnotation("Relational:MaxIdentifierLength", 64);
 
             MySqlModelBuilderExtensions.AutoIncrementColumns(modelBuilder);
@@ -120,6 +120,11 @@ namespace StructaDoc.Migrations.MySql.Migrations
                         .HasColumnType("datetime(6)")
                         .HasColumnName("next_attempt_at_utc");
 
+                    b.Property<string>("RequestedBy")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("requested_by");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(32)
@@ -131,6 +136,11 @@ namespace StructaDoc.Migrations.MySql.Migrations
                         .IsRequired()
                         .HasColumnType("longtext")
                         .HasColumnName("storage_refs_json");
+
+                    b.Property<string>("StorageScope")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("storage_scope");
 
                     b.Property<Guid>("TargetId")
                         .HasColumnType("char(36)")
@@ -319,6 +329,70 @@ namespace StructaDoc.Migrations.MySql.Migrations
 
                             t.HasCheckConstraint("ck_documents_owner_state", "((owner_issuer IS NULL AND owner_subject IS NULL) OR (owner_issuer IS NOT NULL AND owner_subject IS NOT NULL))");
                         });
+                });
+
+            modelBuilder.Entity("StructaDoc.Adapters.Persistence.Entities.LifecycleRecord", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(65)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(65)")
+                        .HasColumnName("id");
+
+                    b.Property<string>("BackupRef")
+                        .HasColumnType("longtext")
+                        .HasColumnName("backup_ref");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("created_utc");
+
+                    b.Property<string>("Digest")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("digest");
+
+                    b.Property<string>("Fingerprint")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("fingerprint");
+
+                    b.Property<string>("Scope")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("scope");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)")
+                        .HasColumnName("state");
+
+                    b.Property<string>("StorageRef")
+                        .HasColumnType("longtext")
+                        .HasColumnName("storage_ref");
+
+                    b.Property<Guid>("TargetId")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("target_id");
+
+                    b.Property<DateTime>("UpdatedUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("updated_utc");
+
+                    b.Property<Guid>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("char(36)")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TargetId");
+
+                    b.HasIndex("State", "UpdatedUtc");
+
+                    b.ToTable("resource_lifecycle", (string)null);
                 });
 
             modelBuilder.Entity("StructaDoc.Adapters.Persistence.Entities.ParseArtifactEntity", b =>

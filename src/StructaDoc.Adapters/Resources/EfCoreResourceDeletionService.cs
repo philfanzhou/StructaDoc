@@ -39,6 +39,15 @@ public sealed class EfCoreResourceDeletionService(
                 return new(ResourceDeletionStatus.NotFound);
             }
 
+            if (access.Exclusive)
+            {
+                if (!access.HasPrincipalIdentity) return new(ResourceDeletionStatus.NotFound);
+                var caller = DocumentOwnerIdentity.From(access);
+                if (!Owned(document, caller) || (access.UnattachedOnly && document.ParseRuns.Count != 0)
+                    || document.ParseRuns.Any(run => !CreatedBy(run, caller))
+                    || await dbContext.DocumentAccessGrants.AnyAsync(x => x.DocumentId == document.Id, cancellationToken))
+                    return new(ResourceDeletionStatus.NotFound);
+            }
             if (document.LifecycleState != ResourceLifecycleStates.Active)
             {
                 return new(
@@ -68,7 +77,7 @@ public sealed class EfCoreResourceDeletionService(
                 run.DeletionRequestedAtUtc = nowUtc;
             }
 
-            var job = NewJob(CleanupTargetTypes.Document, documentId, refs, nowUtc);
+            var job = NewJob(CleanupTargetTypes.Document, documentId, refs, nowUtc, access);
             dbContext.CleanupJobs.Add(job);
             try
             {
@@ -98,6 +107,16 @@ public sealed class EfCoreResourceDeletionService(
             access,
             DocumentPermissions.Delete).SingleOrDefaultAsync(cancellationToken);
         if (run is null) return new(ResourceDeletionStatus.NotFound);
+        if (access.Exclusive)
+        {
+            if (!access.HasPrincipalIdentity) return new(ResourceDeletionStatus.NotFound);
+            var caller = DocumentOwnerIdentity.From(access);
+            var parent = await dbContext.Documents.SingleAsync(x => x.Id == run.DocumentId, cancellationToken);
+            if (!Owned(parent, caller) || !CreatedBy(run, caller)
+                || await dbContext.DocumentAccessGrants.AnyAsync(x => x.DocumentId == parent.Id, cancellationToken))
+                return new(ResourceDeletionStatus.NotFound);
+            dbContext.Entry(parent).Property(x => x.ConcurrencyVersion).IsModified = true;
+        }
         if (run.LifecycleState != ResourceLifecycleStates.Active)
             return new(
                 ResourceDeletionStatus.AlreadyPending,
@@ -110,7 +129,7 @@ public sealed class EfCoreResourceDeletionService(
             .ToArray();
         run.LifecycleState = ResourceLifecycleStates.DeletionPending;
         run.DeletionRequestedAtUtc = nowUtc;
-        var job = NewJob(CleanupTargetTypes.ParseRun, parseRunId, refs, nowUtc);
+        var job = NewJob(CleanupTargetTypes.ParseRun, parseRunId, refs, nowUtc, access);
         dbContext.CleanupJobs.Add(job);
         await dbContext.SaveChangesAsync(cancellationToken);
         return new(ResourceDeletionStatus.Accepted, job.Id);
@@ -252,17 +271,26 @@ public sealed class EfCoreResourceDeletionService(
 
     private sealed record StorageRefRow(Guid ParseRunId, Guid Id, string StorageRef);
 
-    private static CleanupJobEntity NewJob(string type, Guid id, IReadOnlyList<string> refs, DateTime now) => new()
-    {
-        Id = Guid.NewGuid(),
-        TargetType = type,
-        TargetId = id,
-        StorageRefsJson = JsonSerializer.Serialize(refs),
-        Status = CleanupJobStatuses.Pending,
-        NextAttemptAtUtc = now,
-        CreatedAtUtc = now,
-        UpdatedAtUtc = now
-    };
+    private static bool Owned(DocumentEntity doc, DocumentOwnerIdentity caller) =>
+        doc.OwnerIssuer?.SequenceEqual(caller.Issuer) == true && doc.OwnerSubject?.SequenceEqual(caller.Subject) == true;
+
+    private static bool CreatedBy(ParseRunEntity run, DocumentOwnerIdentity caller) =>
+        run.CreatedByIssuer?.SequenceEqual(caller.Issuer) == true && run.CreatedBySubject?.SequenceEqual(caller.Subject) == true;
+
+    private CleanupJobEntity NewJob(string type, Guid id, IReadOnlyList<string> refs,
+        DateTime now, ResourceAccessContext access) => new()
+        {
+            Id = Guid.NewGuid(),
+            TargetType = type,
+            RequestedBy = LifecycleIdentity.Caller(access),
+            StorageScope = LifecycleIdentity.Store(fileStorage),
+            TargetId = id,
+            StorageRefsJson = JsonSerializer.Serialize(refs),
+            Status = CleanupJobStatuses.Pending,
+            NextAttemptAtUtc = now,
+            CreatedAtUtc = now,
+            UpdatedAtUtc = now
+        };
 
     private static IQueryable<DocumentEntity> ApplyAccess(
         IQueryable<DocumentEntity> query,

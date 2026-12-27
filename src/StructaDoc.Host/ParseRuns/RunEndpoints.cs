@@ -110,6 +110,13 @@ public static class RunEndpoints
             return NotFound(id);
         }
 
+        if (context.Request.Headers.ContainsKey("X-Require-Exclusive"))
+        {
+            var db = context.RequestServices.GetRequiredService<StructaDoc.Adapters.Persistence.StructaDocDbContext>();
+            if (!await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.AnyAsync(
+                Resources.CleanupStatus.ExclusiveRuns(db, access), run => run.Id == id, cancellationToken))
+                return NotFound(id);
+        }
         var result = await service.RequestCancellationAsync(
             id,
             timeProvider.GetUtcNow().UtcDateTime,
