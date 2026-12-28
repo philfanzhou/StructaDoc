@@ -298,22 +298,27 @@ public sealed class EfCoreRunService(StructaDocDbContext dbContext) : IRunServic
         byte[] actorSubject,
         CancellationToken cancellationToken)
     {
-        var id = await dbContext.ParseRuns.AsNoTracking()
-            .Where(entity => entity.DocumentId == request.DocumentId
-                && entity.CreatedByIssuer == actorIssuer
-                && entity.CreatedBySubject == actorSubject
-                && entity.IdempotencyKey == request.IdempotencyKey)
-            .Select(entity => (Guid?)entity.Id)
+        return await QueryRecords(
+            idempotencyRequest: request,
+            actorIssuer: actorIssuer,
+            actorSubject: actorSubject)
             .SingleOrDefaultAsync(cancellationToken);
-        return id.HasValue ? await GetAsync(id.Value, cancellationToken) : null;
     }
 
-    private IQueryable<RunRecord> QueryRecords(Guid? id = null)
+    private IQueryable<RunRecord> QueryRecords(Guid? id = null, RunCreateRequest? idempotencyRequest = null,
+        byte[]? actorIssuer = null, byte[]? actorSubject = null)
     {
         var parseRuns = dbContext.ParseRuns.AsNoTracking();
         if (id.HasValue)
         {
             parseRuns = parseRuns.Where(entity => entity.Id == id.Value);
+        }
+        if (idempotencyRequest is not null)
+        {
+            parseRuns = parseRuns.Where(entity => entity.DocumentId == idempotencyRequest.DocumentId
+                && entity.CreatedByIssuer == actorIssuer
+                && entity.CreatedBySubject == actorSubject
+                && entity.IdempotencyKey == idempotencyRequest.IdempotencyKey);
         }
 
         return parseRuns.Select(entity => new RunRecord(
