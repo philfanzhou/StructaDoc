@@ -158,8 +158,8 @@ jobs:
       # Keep this package list aligned with the LibreOffice component set in the production image.
       # The fixture test reaches Writer, Calc, and Impress imports through the same headless process
       # runner that production uses, so a missing filter fails here before an image can publish.
-      # Downloading these packages dominates the job: the archive answers the hosted runner at
-      # less than 1 MB/s, while unpacking and configuring them takes about ten seconds. Keep the
+      # Downloading these packages dominates a cold job: the archive can answer the hosted runner
+      # at less than 1 MB/s, while installing already-downloaded packages is much faster. Keep the
       # downloaded .debs in a cache outside /var/cache/apt/archives, which the runner user cannot
       # write to, and let apt reuse them after verifying them against the signed package indexes.
       # Bump the cache key version whenever the package list below changes.
