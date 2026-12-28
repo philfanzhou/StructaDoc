@@ -40,7 +40,7 @@ public sealed class EfCoreResultReadService(
         CancellationToken cancellationToken = default)
     {
         var readable = ReadableRuns(access);
-        return await dbContext.ParsePages.AsNoTracking().Where(
+        var rows = await dbContext.ParsePages.AsNoTracking().Where(
             page => page.ParseRunId == parseRunId && readable.Any(run => run.Id == page.ParseRunId)).OrderBy(page => page.Number)
             .Select(
                 page => new PageRecord(
@@ -50,6 +50,7 @@ public sealed class EfCoreResultReadService(
                     page.Unit,
                     page.Label,
                     page.LabelSource)).ToListAsync(cancellationToken);
+        return rows.Count > 0 || await CanReadRunAsync(parseRunId, access, cancellationToken) ? rows : null;
     }
 
     public async Task<BlockPage?> ListBlocksAsync(
@@ -75,6 +76,7 @@ public sealed class EfCoreResultReadService(
                     block.BoundingBoxY1.Value)
                 : null,
             block.Confidence, block.AssetId, block.Caption, block.Footnote)).ToListAsync(cancellationToken);
+        if (rows.Count == 0 && !await CanReadRunAsync(parseRunId, access, cancellationToken)) return null;
         var hasMore = rows.Count > limit;
         if (hasMore) rows.RemoveAt(rows.Count - 1);
         return new BlockPage(rows, hasMore ? rows[^1].Sequence : null);
@@ -86,7 +88,7 @@ public sealed class EfCoreResultReadService(
         CancellationToken cancellationToken = default)
     {
         var readable = ReadableRuns(access);
-        return await dbContext.ParseAssets.AsNoTracking().Where(
+        var rows = await dbContext.ParseAssets.AsNoTracking().Where(
             asset => asset.ParseRunId == parseRunId && readable.Any(run => run.Id == asset.ParseRunId)).OrderBy(asset => asset.Name)
             .Select(
                 asset => new AssetRecord(
@@ -97,6 +99,7 @@ public sealed class EfCoreResultReadService(
                     asset.Sha256,
                     asset.Width,
                     asset.Height)).ToListAsync(cancellationToken);
+        return rows.Count > 0 || await CanReadRunAsync(parseRunId, access, cancellationToken) ? rows : null;
     }
 
     public async Task<IReadOnlyList<ExportAssetRecord>?> ListAssetsForExportAsync(
@@ -105,7 +108,7 @@ public sealed class EfCoreResultReadService(
         CancellationToken cancellationToken = default)
     {
         var readable = ReadableRuns(access);
-        return await dbContext.ParseAssets.AsNoTracking().Where(
+        var rows = await dbContext.ParseAssets.AsNoTracking().Where(
             asset => asset.ParseRunId == parseRunId && readable.Any(run => run.Id == asset.ParseRunId)).OrderBy(asset => asset.Name)
             .Select(
                 asset => new ExportAssetRecord(
@@ -118,6 +121,7 @@ public sealed class EfCoreResultReadService(
                     asset.Width,
                     asset.Height,
                     asset.StorageRef)).ToListAsync(cancellationToken);
+        return rows.Count > 0 || await CanReadRunAsync(parseRunId, access, cancellationToken) ? rows : null;
     }
 
     public async Task<IReadOnlyList<ArtifactRecord>?> ListArtifactsAsync(
@@ -126,7 +130,7 @@ public sealed class EfCoreResultReadService(
         CancellationToken cancellationToken = default)
     {
         var readable = ReadableRuns(access);
-        return await dbContext.ParseArtifacts.AsNoTracking()
+        var rows = await dbContext.ParseArtifacts.AsNoTracking()
             .Where(artifact => artifact.ParseRunId == parseRunId && readable.Any(run => run.Id == artifact.ParseRunId))
             .OrderBy(artifact => artifact.Type)
             .ThenBy(artifact => artifact.Name)
@@ -139,6 +143,7 @@ public sealed class EfCoreResultReadService(
                     artifact.SizeBytes,
                     artifact.Sha256,
                     artifact.CreatedAtUtc)).ToListAsync(cancellationToken);
+        return rows.Count > 0 || await CanReadRunAsync(parseRunId, access, cancellationToken) ? rows : null;
     }
 
     public async Task<ResultContent?> OpenAssetAsync(
@@ -242,6 +247,8 @@ public sealed class EfCoreResultReadService(
         }
     }
 
+    // A nonempty list already proves access. Only an empty result needs a second
+    // query to distinguish a readable run with no matching rows from a 404.
     private Task<bool> CanReadRunAsync(
         Guid parseRunId,
         ResourceAccessContext access,

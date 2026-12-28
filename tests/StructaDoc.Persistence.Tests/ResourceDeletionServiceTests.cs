@@ -20,6 +20,45 @@ namespace StructaDoc.Persistence.Tests;
 public sealed class ResourceDeletionServiceTests
 {
     [Fact]
+    public async Task Result_lists_distinguish_empty_results_from_unreadable_runs()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var counter = new DbCommandCounterInterceptor();
+        await using var database = await DeletionTestDatabase.CreateAsync(ConversionSnapshot.Valid, counter);
+        await using var db = new StructaDocDbContext(database.Options);
+        var service = new EfCoreResultReadService(db, database.Storage, NullLogger<EfCoreResultReadService>.Instance);
+        var run = database.ParseRunId;
+        var reader = ResourceAccessContext.System;
+
+        Assert.Empty((await service.ListPagesAsync(run, reader, ct))!);
+        var empty = await service.ListBlocksAsync(run, reader, 10, afterSequence: int.MaxValue, cancellationToken: ct);
+        Assert.NotNull(empty);
+        Assert.Empty(empty.Items);
+        Assert.Null(empty.NextSequence);
+        using (var scope = counter.BeginScope())
+        {
+            Assert.Single((await service.ListAssetsAsync(run, reader, ct))!);
+            Assert.Single((await service.ListAssetsForExportAsync(run, reader, ct))!);
+            Assert.Single((await service.ListArtifactsAsync(run, reader, ct))!);
+            Assert.Equal(3, scope.CommandCount);
+        }
+
+        await AssertUnavailableAsync(Guid.NewGuid(), reader);
+        await AssertUnavailableAsync(run, new(false, "https://other.example", "reader"));
+        await RequestDeletionAsync(DeletionTarget.Document, db, database, ct);
+        await AssertUnavailableAsync(run, reader);
+
+        async Task AssertUnavailableAsync(Guid id, ResourceAccessContext access)
+        {
+            Assert.Null(await service.ListPagesAsync(id, access, ct));
+            Assert.Null(await service.ListBlocksAsync(id, access, 10, cancellationToken: ct));
+            Assert.Null(await service.ListAssetsAsync(id, access, ct));
+            Assert.Null(await service.ListAssetsForExportAsync(id, access, ct));
+            Assert.Null(await service.ListArtifactsAsync(id, access, ct));
+        }
+    }
+
+    [Fact]
     public async Task Asset_reads_check_access_and_active_state_in_one_command()
     {
         var ct = TestContext.Current.CancellationToken;
