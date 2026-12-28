@@ -74,9 +74,6 @@ jobs:
       - name: Restore .NET dependencies
         run: dotnet restore StructaDoc.slnx
 
-      - name: Verify .NET formatting
-        run: dotnet format StructaDoc.slnx --verify-no-changes --no-restore
-
       - name: Install web dependencies
         working-directory: web
         run: npm ci
@@ -108,6 +105,25 @@ jobs:
           name: unit-test-results
           path: artifacts/test-results
           if-no-files-found: ignore
+
+  format-check:
+    name: Verify .NET formatting
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7.0.1
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6.0.0
+        with:
+          global-json-file: global.json
+
+      - name: Restore .NET dependencies
+        run: dotnet restore StructaDoc.slnx
+
+      - name: Verify .NET formatting
+        run: dotnet format StructaDoc.slnx --verify-no-changes --no-restore
 
   libreoffice-integration:
     name: LibreOffice legacy format integration
@@ -395,10 +411,18 @@ jobs:
           done
           exit 1
 
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v4.2.0
+
+      # Reuse the release registry cache read-only; an Actions cache is scoped to one ref.
+      # This job never writes the cache, so parallel PR builds cannot evict release layers.
       - name: Build production image
         run: >-
-          docker build --tag structadoc:ci
+          docker buildx build
+          --load
+          --tag structadoc:ci
           --build-arg SOURCE_REVISION="$GITHUB_SHA"
+          --cache-from type=registry,ref=ghcr.io/philfanzhou/structadoc:buildcache
           .
 
       - name: Run one-shot migration from production image
@@ -717,7 +741,7 @@ jobs:
     #
     # The job builds both target platforms itself. An ARM64-only failure stops the release before
     # any manifest is pushed, so there is no separate platform pre-build job.
-    needs: [audit-web, build-and-test, libreoffice-integration, layout-worker, sdk-generation, database-contracts, container-and-browser]
+    needs: [audit-web, build-and-test, format-check, libreoffice-integration, layout-worker, sdk-generation, database-contracts, container-and-browser]
     # Publishing is a release-only concern. A version tag produces the names a deployment is pinned
     # to; a push to the default branch runs CI and publishes nothing. A pull request publishes
     # nothing either, and could not in any case, since a fork's token cannot write packages.
