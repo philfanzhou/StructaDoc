@@ -19,6 +19,8 @@ DELETE /api/v1/parse-runs/{parseRunId}
 DELETE /api/v1/documents/{documentId}
 ```
 
+Page, Block, Asset and Artifact lists return `404` for an unknown, inaccessible or inactive Parse Run. A readable Parse Run with no matching results returns `200` with an empty list, including after the last Block cursor.
+
 Blocks use `afterSequence` for stable cursor pagination, and `nextSequence` in the response is the cursor for the page after it. A response without `nextSequence` is the last page; a caller that reads `items` and ignores the cursor sees the beginning of a result with nothing saying it stopped. `pageNumber` narrows the listing to one page, which is what a layout view reads rather than paging the whole run to find one page's Blocks. Their public DTO excludes `ProviderDataJson` and raw source locators.
 
 ## Reading a Result
