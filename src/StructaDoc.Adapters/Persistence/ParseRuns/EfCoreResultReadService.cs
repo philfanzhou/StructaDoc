@@ -39,9 +39,9 @@ public sealed class EfCoreResultReadService(
         ResourceAccessContext access,
         CancellationToken cancellationToken = default)
     {
-        if (!await CanReadRunAsync(parseRunId, access, cancellationToken)) return null;
+        var readable = ReadableRuns(access);
         return await dbContext.ParsePages.AsNoTracking().Where(
-            page => page.ParseRunId == parseRunId).OrderBy(page => page.Number)
+            page => page.ParseRunId == parseRunId && readable.Any(run => run.Id == page.ParseRunId)).OrderBy(page => page.Number)
             .Select(
                 page => new PageRecord(
                     page.Number,
@@ -60,8 +60,9 @@ public sealed class EfCoreResultReadService(
         int? pageNumber = null,
         CancellationToken cancellationToken = default)
     {
-        if (!await CanReadRunAsync(parseRunId, access, cancellationToken)) return null;
-        var query = dbContext.ParseBlocks.AsNoTracking().Where(block => block.ParseRunId == parseRunId);
+        var readable = ReadableRuns(access);
+        var query = dbContext.ParseBlocks.AsNoTracking().Where(block =>
+            block.ParseRunId == parseRunId && readable.Any(run => run.Id == block.ParseRunId));
         if (afterSequence.HasValue) query = query.Where(block => block.Sequence > afterSequence.Value);
         if (pageNumber.HasValue) query = query.Where(block => block.PageNumber == pageNumber.Value);
         var rows = await query.OrderBy(block => block.Sequence).Take(limit + 1).Select(block => new BlockRecord(
@@ -84,9 +85,9 @@ public sealed class EfCoreResultReadService(
         ResourceAccessContext access,
         CancellationToken cancellationToken = default)
     {
-        if (!await CanReadRunAsync(parseRunId, access, cancellationToken)) return null;
+        var readable = ReadableRuns(access);
         return await dbContext.ParseAssets.AsNoTracking().Where(
-            asset => asset.ParseRunId == parseRunId).OrderBy(asset => asset.Name)
+            asset => asset.ParseRunId == parseRunId && readable.Any(run => run.Id == asset.ParseRunId)).OrderBy(asset => asset.Name)
             .Select(
                 asset => new AssetRecord(
                     asset.Id,
@@ -103,9 +104,9 @@ public sealed class EfCoreResultReadService(
         ResourceAccessContext access,
         CancellationToken cancellationToken = default)
     {
-        if (!await CanReadRunAsync(parseRunId, access, cancellationToken)) return null;
+        var readable = ReadableRuns(access);
         return await dbContext.ParseAssets.AsNoTracking().Where(
-            asset => asset.ParseRunId == parseRunId).OrderBy(asset => asset.Name)
+            asset => asset.ParseRunId == parseRunId && readable.Any(run => run.Id == asset.ParseRunId)).OrderBy(asset => asset.Name)
             .Select(
                 asset => new ExportAssetRecord(
                     asset.ParseRunId,
@@ -124,9 +125,9 @@ public sealed class EfCoreResultReadService(
         ResourceAccessContext access,
         CancellationToken cancellationToken = default)
     {
-        if (!await CanReadRunAsync(parseRunId, access, cancellationToken)) return null;
+        var readable = ReadableRuns(access);
         return await dbContext.ParseArtifacts.AsNoTracking()
-            .Where(artifact => artifact.ParseRunId == parseRunId)
+            .Where(artifact => artifact.ParseRunId == parseRunId && readable.Any(run => run.Id == artifact.ParseRunId))
             .OrderBy(artifact => artifact.Type)
             .ThenBy(artifact => artifact.Name)
             .Select(
