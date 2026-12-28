@@ -195,6 +195,11 @@ jobs:
             libreoffice-math-nogui \
             libreoffice-writer-nogui
 
+          # apt leaves its lock and partial entries owned by root or _apt, which the cache
+          # step cannot read. Remove them and keep only the world-readable package files.
+          sudo rm -rf "$archives/lock" "$archives/partial"
+          sudo chmod -R a+rX "$archives"
+
       - name: Report LibreOffice diagnostics
         run: |
           libreoffice --headless --version
