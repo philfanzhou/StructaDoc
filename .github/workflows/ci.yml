@@ -158,8 +158,25 @@ jobs:
       # Keep this package list aligned with the LibreOffice component set in the production image.
       # The fixture test reaches Writer, Calc, and Impress imports through the same headless process
       # runner that production uses, so a missing filter fails here before an image can publish.
+      # Downloading these packages dominates a cold job: the archive can answer the hosted runner
+      # at less than 1 MB/s, while installing already-downloaded packages is much faster. Keep the
+      # downloaded .debs in a cache outside /var/cache/apt/archives, which the runner user cannot
+      # write to, and let apt reuse them after verifying them against the signed package indexes.
+      # Bump the cache key version whenever the package list below changes.
+      - name: Cache production LibreOffice packages
+        uses: actions/cache@v6.1.0
+        with:
+          path: /tmp/libreoffice-apt-archives
+          key: libreoffice-apt-${{ runner.os }}-24.04-nogui-v1
+
       - name: Install production LibreOffice components
         run: |
+          # apt downloads as _apt and the cache steps run as the runner user, so both need
+          # access to the archive directory.
+          archives=/tmp/libreoffice-apt-archives
+          mkdir -p "$archives/partial"
+          chmod -R a+rwX "$archives"
+
           # A transient update failure should cost one retry, not the job.
           for attempt in 1 2 3; do
             if sudo apt-get update; then
@@ -169,12 +186,19 @@ jobs:
             [ "${attempt}" -eq 3 ] && exit 1
             sleep 15
           done
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install --yes --no-install-recommends \
+          sudo DEBIAN_FRONTEND=noninteractive apt-get \
+            -o Dir::Cache::archives="$archives" \
+            install --yes --no-install-recommends \
             libreoffice-calc-nogui \
             libreoffice-core-nogui \
             libreoffice-impress-nogui \
             libreoffice-math-nogui \
             libreoffice-writer-nogui
+
+          # apt leaves its lock and partial entries owned by root or _apt, which the cache
+          # step cannot read. Remove them and keep only the world-readable package files.
+          sudo rm -rf "$archives/lock" "$archives/partial"
+          sudo chmod -R a+rX "$archives"
 
       - name: Report LibreOffice diagnostics
         run: |
