@@ -10,7 +10,8 @@ internal static class PageEncoder
         PagePixels page, byte[] raw, int degrees, CancellationToken token)
     {
         int transform = PagePixels.Compose(page.Origin, degrees);
-        if (page.Jpeg && OperatingSystem.IsLinux() && File.Exists("/usr/bin/jpegtran"))
+        if (page.Jpeg && OperatingSystem.IsLinux() && File.Exists("/usr/bin/jpegtran")
+            && CanTransform(raw, transform))
         {
             var perfect = await TryPerfectAsync(raw, transform, token);
             if (perfect != null)
@@ -33,6 +34,46 @@ internal static class PageEncoder
             throw OrientationFailure.InvalidImage();
         }
         return (KeepProfile(raw, buffer.ToArray(), page.Jpeg), page.Jpeg ? "jpeg-q92-444" : "png");
+    }
+
+    // An incomplete MCU may move to another edge only when the affected axis
+    // is not reversed. Check the SOF sampling factors before opening a pipe:
+    // jpegtran can reject an imperfect transform while a large input is still being sent.
+    private static bool CanTransform(ReadOnlySpan<byte> raw, int transform)
+    {
+        int offset = 2;
+        while (offset < raw.Length - 9 && raw[offset] == 255)
+        {
+            int marker = raw[offset + 1];
+            if (marker == 255)
+            {
+                offset++;
+                continue;
+            }
+            if (marker is 0xda or 0xd9) break;
+            int length = BinaryPrimitives.ReadUInt16BigEndian(raw[(offset + 2)..]);
+            if (length < 2 || length > raw.Length - offset - 2) break;
+            if (marker is 0xc0 or 0xc1 or 0xc2)
+            {
+                if (length < 11) return false;
+                var frame = raw.Slice(offset + 4, length - 2);
+                int components = frame[5];
+                if (components is < 1 or > 4 || length != 8 + 3 * components) return false;
+                int x = 1, y = 1;
+                for (int i = 0; i < components && components > 1; ++i)
+                {
+                    int sampling = frame[7 + 3 * i];
+                    x = Math.Max(x, sampling >> 4);
+                    y = Math.Max(y, sampling & 15);
+                }
+                int width = BinaryPrimitives.ReadUInt16BigEndian(frame[3..]);
+                int height = BinaryPrimitives.ReadUInt16BigEndian(frame[1..]);
+                return (transform is not (2 or 3 or 7 or 8) || width % (8 * x) == 0)
+                    && (transform is not (3 or 4 or 6 or 7) || height % (8 * y) == 0);
+            }
+            offset += length + 2;
+        }
+        return false;
     }
 
     // jpegtran -perfect refuses an incomplete edge instead of trimming or leaving a strip
@@ -70,15 +111,12 @@ internal static class PageEncoder
         var errors = process.StandardError.BaseStream.CopyToAsync(Stream.Null, token);
         try
         {
-            await process.StandardInput.BaseStream.WriteAsync(raw, token);
+            await using var input = process.StandardInput.BaseStream;
+            await input.WriteAsync(raw, token);
         }
         catch (IOException)
         {
-            // An imperfect transformation can exit before reading the image body.
-        }
-        finally
-        {
-            process.StandardInput.Close();
+            // A decoder rejecting a malformed stream can close the pipe early.
         }
         await Task.WhenAll(read, errors, process.WaitForExitAsync(token));
         return process.ExitCode == 0 && result.Length > 0 ? result.ToArray() : null;

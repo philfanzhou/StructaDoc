@@ -62,7 +62,7 @@ internal static class OrientationEndpoints
             cancellationToken.ThrowIfCancellationRequested();
             return Results.Problem(statusCode: 504, title: "orientation-timeout");
         }
-        catch (Exception ex) when (ex is HttpRequestException or IOException)
+        catch (Exception ex) when (ex is HttpRequestException)
         {
             return Results.Problem(statusCode: 502, title: "orientation-transfer-failed");
         }

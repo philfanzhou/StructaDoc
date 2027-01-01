@@ -49,7 +49,8 @@ internal sealed class OrientationDetector : IDisposable
                 using var rgb = new SKBitmap(new SKImageInfo(side, side, SKColorType.Rgba8888, SKAlphaType.Opaque));
                 using (var canvas = new SKCanvas(rgb))
                 {
-                    canvas.Translate(112, 112); canvas.Clear(SKColors.White);
+                    canvas.Translate(112, 112);
+                    canvas.Clear(SKColors.White);
                     using var img = SKImage.FromBitmap(bm);
                     canvas.DrawImage(img, new SKRect(left, top, left + size, top + size), new SKRect(-112, -112, 112, 112), new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
                 }
@@ -60,10 +61,13 @@ internal sealed class OrientationDetector : IDisposable
                 {
                     double sum = 0, ss = 0;
                     int offset = (f * 12 + ch) * area;
-                    for (int j = 0; j < side; j++) for (int k = 0; k < side; k++)
+                    for (int idx = 0; idx < area; idx++)
                     {
-                        int idx = j * side + k;
-                        int v = p[4 * idx + ch]; sum += v; ss += v * v;
+                        int j = idx / side;
+                        int k = idx % side;
+                        int v = p[4 * idx + ch];
+                        sum += v;
+                        ss += v * v;
                         float z = (v / 255f - means[ch]) / sd[ch];
                         x[offset + idx] = z;
                         x[offset + 3 * area + (223 - k) * side + j] = z;
@@ -91,7 +95,8 @@ internal sealed class OrientationDetector : IDisposable
     {
         if (y.Length != 32 || y.ToArray().Any(v => !float.IsFinite(v) || v < 0 || v > 1.00001f)) throw new InvalidDataException();
 
-        float[] sums = new float[4]; int[] votes = new int[4];
+        float[] sums = new float[4];
+        int[] votes = new int[4];
         for (int j = 0; j < 8; j++)
         {
             int best = 0;

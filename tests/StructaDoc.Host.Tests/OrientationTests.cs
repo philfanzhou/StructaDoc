@@ -87,6 +87,7 @@ public sealed class OrientationTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var result = await response.Content.ReadFromJsonAsync<OrientImageResponse>(token);
         Assert.Equal("rotated", result!.Decision);
+        Assert.Equal(jpeg ? "jpeg-q92-444" : "png", result.Output!.Encoding);
         Assert.Equal(jpeg ? "image/jpeg" : "image/png", result.Output!.MediaType);
         Assert.NotNull(storage.Destination);
         Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(storage.Destination)), result.Output.Sha256);
@@ -97,6 +98,36 @@ public sealed class OrientationTests
         Assert.True(page.GetPixel(10, 10).Red > 240);
         using var replay = await http.PostAsJsonAsync(Route, request, token);
         Assert.Equal(HttpStatusCode.Conflict, replay.StatusCode);
+    }
+
+    [Fact]
+    public async Task Large_odd_sized_jpeg_preserves_every_edge_without_a_perfect_transform()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var bitmap = new SKBitmap(751, 1001, isOpaque: true);
+        var noise = new byte[bitmap.ByteCount];
+        new Random(42).NextBytes(noise);
+        System.Runtime.InteropServices.Marshal.Copy(noise, 0, bitmap.GetPixels(), noise.Length);
+        using var data = bitmap.Encode(SKEncodedImageFormat.Jpeg, 95);
+        byte[] raw = data.ToArray();
+        Assert.True(raw.Length > 65536);
+        var storage = new Storage(raw);
+        using var app = new HostWebApplicationFactory();
+        using var host = app.WithWebHostBuilder(b =>
+        {
+            b.UseSetting("Orientation:S3Origin", Origin);
+            b.ConfigureServices(s => s.AddHttpClient("orientation-s3").ConfigurePrimaryHttpMessageHandler(() => storage));
+        });
+        using var http = host.CreateClient();
+        var key = await CreateApiClientAsync(host, AuthenticationScopes.ImageOrient);
+        http.DefaultRequestHeaders.Add("Authorization", $"ApiKey {key.Credential}");
+        var request = new OrientImageRequest("rotate", Url("input"), Convert.ToHexString(SHA256.HashData(raw)), Url("output"), 270);
+        using var response = await http.PostAsJsonAsync(Route, request, token);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var result = await response.Content.ReadFromJsonAsync<OrientImageResponse>(token);
+        Assert.Equal("jpeg-q92-444", result!.Output!.Encoding);
+        Assert.Equal(1001, result.Output.Width);
+        Assert.Equal(751, result.Output.Height);
     }
 
     [Fact]
