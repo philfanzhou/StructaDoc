@@ -1,0 +1,9 @@
+PaddlePaddle PP-LCNet_x1_0_doc_ori_onnx, unchanged inference.onnx renamed orientation.onnx.
+Source https://huggingface.co/PaddlePaddle/PP-LCNet_x1_0_doc_ori_onnx/tree/7330ab7039123e46af2dc03154b9969aa412c61d
+SHA-256 af9a0a4f317ff0709ce752067807f819cb15d883f8ecad89f28df1c6ee2d9c92
+Licensed under Apache License 2.0 (Apache-2.0.txt).
+Microsoft.ML.OnnxRuntime 1.32.0 is distributed under the MIT license.
+See ORT-LICENSE.txt and ORT-ThirdPartyNotices.txt.
+The Linux image includes libjpeg-turbo utilities. This software is based in part
+on the work of the Independent JPEG Group. Distribution notices are included
+in /usr/share/doc/libjpeg-turbo-progs/copyright.

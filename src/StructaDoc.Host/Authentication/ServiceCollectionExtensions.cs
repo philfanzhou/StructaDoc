@@ -253,9 +253,13 @@ public static class ServiceCollectionExtensions
                     .RequireAuthenticatedUser()
                     .RequireAssertion(context =>
                         HasScope(context.User, AuthenticationScopes.LayoutDetect)))
-            // The image text-recognition endpoint (ADR-0015) follows the same API-client-only
-            // rule, under its own scope: `layout:detect` does not grant it, and it does not grant
-            // layout detection.
+            // Non-archiving image operations have independent API-client-only scopes.
+            .AddPolicy(
+                AuthorizationPolicies.ImageOrient,
+                policy => policy
+                    .RequireAuthenticatedUser()
+                    .RequireAssertion(context =>
+                        HasScope(context.User, AuthenticationScopes.ImageOrient)))
             .AddPolicy(
                 AuthorizationPolicies.ImageRecognize,
                 policy => policy

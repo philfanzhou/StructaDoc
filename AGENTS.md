@@ -96,7 +96,7 @@ honestly. Never fabricate files, behavior, or completion status.
 - Parsing Providers are configured by administrators; ordinary uploaders and API clients
   cannot modify Provider configuration.
 
-Two accepted exceptions exist. `docs/adr/0013-non-archiving-layout-detection.md` (ADR-0013)
+Three accepted exceptions exist. `docs/adr/0013-non-archiving-layout-detection.md` (ADR-0013)
 records an authenticated, non-archiving image layout-detection mode that creates and retains no
 application data about its requests. `docs/adr/0014-cloud-layout-backend.md` (ADR-0014)
 partially supersedes ADR-0013 by allowing one explicitly selected backend for that mode to run
@@ -106,6 +106,9 @@ executes cloud-side while StructaDoc still archives nothing.
 explicitly enabled, non-archiving image text-recognition mode that returns the recognized text
 of one image through the same cloud exchange, behind its own scope; domain extraction from that
 text stays with the caller.
+[ADR-0017](docs/adr/0017-non-archiving-image-orientation.md) permits a separate local
+orientation operation on caller-owned images with short-lived S3 capabilities and
+no document or business state.
 
 A feature beyond this boundary must first be confirmed by the user and covered by a new
 ADR that changes the product boundary, before it can be implemented.

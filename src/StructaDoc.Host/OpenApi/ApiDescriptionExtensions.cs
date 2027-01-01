@@ -115,6 +115,7 @@ public static class ApiDescriptionExtensions
                 or AuthorizationPolicies.ParsesRead
                 or AuthorizationPolicies.ParsesWrite
                 or AuthorizationPolicies.LayoutDetect
+                or AuthorizationPolicies.ImageOrient
                 or AuthorizationPolicies.ImageRecognize);
     }
 
