@@ -31,6 +31,7 @@ This directory contains StructaDoc's architecture decisions, cross-component spe
 | [ADR-0014](./adr/0014-cloud-layout-backend.md) | Accepted | Serve the non-archiving layout mode through the configured MinerU Cloud Provider when explicitly selected |
 | [ADR-0015](./adr/0015-non-archiving-image-text-recognition.md) | Accepted | Add a separate, explicitly enabled, non-archiving image text-recognition mode served by the configured MinerU Cloud Provider |
 | [ADR-0016](./adr/0016-postgresql-control-plane.md) | Accepted | Allow an externally configured PostgreSQL control plane for a single instance |
+| [ADR-0018](./adr/0018-read-only-orientation.md) | Accepted | Return normalized image bytes to the owner |
 | [ADR-0017](./adr/0017-non-archiving-image-orientation.md) | Accepted | Process caller-owned images without archiving them |
 
 ## Specifications

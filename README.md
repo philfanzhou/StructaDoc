@@ -12,8 +12,8 @@ Users can upload and manage PDF, Word, Excel, and PowerPoint files; start parsin
 MinerU Cloud and self-hosted MinerU are adapters behind a Provider-neutral boundary. Consumers never need to understand Provider task protocols, output layouts, or version-specific raw JSON.
 
 [Image orientation](docs/development/image-orientation.md) is an optional, non-archiving
-API-client operation. It detects or corrects a JPEG or PNG locally through short-lived
-S3 requests. It requires a trusted origin and the separate `image:orient` scope.
+API-client operation. It reads a single image by short-lived S3 GET, normalizes and
+corrects it locally and returns changed bytes to the owner. It requires a trusted origin and the separate `image:orient` scope.
 
 ## Quick Start
 

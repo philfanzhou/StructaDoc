@@ -10,30 +10,49 @@ internal static class PageEncoder
         PagePixels page, byte[] raw, int degrees, CancellationToken token)
     {
         int transform = PagePixels.Compose(page.Origin, degrees);
-        if (page.Jpeg && OperatingSystem.IsLinux() && File.Exists("/usr/bin/jpegtran")
+        if (!page.NeedsNormalization && page.Jpeg && OperatingSystem.IsLinux() && File.Exists("/usr/bin/jpegtran")
             && CanTransform(raw, transform))
         {
             var perfect = await TryPerfectAsync(raw, transform, token);
             if (perfect != null)
             {
-                return (KeepProfile(raw, perfect, true), "jpeg-perfect");
+                var profiled = KeepProfile(raw, perfect, true);
+                if (profiled.Length <= PagePixels.OutputLimit) return (profiled, "jpeg-perfect");
             }
         }
 
         token.ThrowIfCancellationRequested();
         using var source = page.Decode(preview: false);
-        using var rotated = PagePixels.Transform(source, transform);
-        using var pixels = rotated.PeekPixels();
-        using var buffer = new MemoryStream();
-        bool ok = page.Jpeg
-            ? pixels.Encode(buffer, new SKJpegEncoderOptions(
-                92, SKJpegEncoderDownsample.Downsample444, SKJpegEncoderAlphaOption.Ignore))
-            : pixels.Encode(buffer, new SKPngEncoderOptions(SKPngEncoderFilterFlags.AllFilters, 6));
-        if (!ok)
+        double scale = Math.Min(1, Math.Min(8192d / Math.Max(source.Width, source.Height),
+            Math.Sqrt(16_000_000d / ((long)source.Width * source.Height))));
+        int[] qualities = page.Jpeg ? [92, 88, 85] : [100];
+        for (int step = 0; step < 5; step++, scale *= .8)
         {
-            throw OrientationFailure.InvalidImage();
+            token.ThrowIfCancellationRequested();
+            int w = Math.Max(1, (int)(source.Width * scale));
+            int h = Math.Max(1, (int)(source.Height * scale));
+            if (step > 0 && Math.Max(w, h) < 1024) break;
+            using var reduced = scale >= 1 ? null : source.Resize(source.Info.WithSize(w, h),
+                new SKSamplingOptions(SKFilterMode.Linear)) ?? throw OrientationFailure.InvalidImage();
+            using var rotated = transform == 1 ? null : PagePixels.Transform(reduced ?? source, transform);
+            using var pixels = (rotated ?? reduced ?? source).PeekPixels();
+            foreach (int quality in qualities)
+            {
+                token.ThrowIfCancellationRequested();
+                using var buffer = new MemoryStream();
+                bool ok = page.Jpeg
+                    ? pixels.Encode(buffer, new SKJpegEncoderOptions(
+                        quality, SKJpegEncoderDownsample.Downsample444, SKJpegEncoderAlphaOption.Ignore))
+                    : pixels.Encode(buffer, new SKPngEncoderOptions(SKPngEncoderFilterFlags.AllFilters, 6));
+                if (!ok) throw OrientationFailure.InvalidImage();
+                if (buffer.Length > PagePixels.OutputLimit) continue;
+                var bytes = buffer.ToArray();
+                if (page.PreserveProfile) bytes = KeepProfile(raw, bytes, page.Jpeg);
+                if (bytes.Length <= PagePixels.OutputLimit)
+                    return (bytes, page.Jpeg ? $"jpeg-q{quality}-444" : "png");
+            }
         }
-        return (KeepProfile(raw, buffer.ToArray(), page.Jpeg), page.Jpeg ? "jpeg-q92-444" : "png");
+        throw new OrientationFailure(413, "orientation-output-too-large");
     }
 
     // An incomplete MCU may move to another edge only when the affected axis

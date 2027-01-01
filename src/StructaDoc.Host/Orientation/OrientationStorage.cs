@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Net;
-using System.Net.Http.Headers;
 using Microsoft.AspNetCore.WebUtilities;
 
 namespace StructaDoc.Host.Orientation;
@@ -18,7 +17,7 @@ internal sealed class OrientationFailure(int status, string code) : Exception(co
 // goes to the deployment-pinned authority. S3 validates the signature and method.
 internal sealed class OrientationStorage(IHttpClientFactory clients, OrientationOptions options)
 {
-    internal const int MaxBytes = 15 * 1024 * 1024;
+    internal const int MaxBytes = 30 * 1024 * 1024;
     internal const string Client = "orientation-s3";
 
     public Uri Validate(string? value)
@@ -80,22 +79,5 @@ internal sealed class OrientationStorage(IHttpClientFactory clients, Orientation
             output.Write(buffer, 0, count);
         }
         return output.ToArray();
-    }
-
-    public async Task WriteAsync(Uri uri, byte[] bytes, string mediaType, CancellationToken token)
-    {
-        using var client = clients.CreateClient(Client);
-        using var request = new HttpRequestMessage(HttpMethod.Put, uri) { Content = new ByteArrayContent(bytes) };
-        request.Headers.IfNoneMatch.Add(EntityTagHeaderValue.Any);
-        request.Content.Headers.ContentType = new MediaTypeHeaderValue(mediaType);
-        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
-        if (response.StatusCode is HttpStatusCode.Conflict or HttpStatusCode.PreconditionFailed)
-        {
-            throw new OrientationFailure(409, "orientation-output-exists");
-        }
-        if (response.StatusCode is not (HttpStatusCode.OK or HttpStatusCode.Created or HttpStatusCode.NoContent))
-        {
-            throw new OrientationFailure(502, "orientation-write-failed");
-        }
     }
 }

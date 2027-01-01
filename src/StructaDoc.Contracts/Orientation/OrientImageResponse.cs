@@ -1,6 +1,6 @@
 namespace StructaDoc.Contracts.Orientation;
 
-/// <summary>Dimensions are display pixels. Output describes the destination only after a successful PUT.</summary>
+/// <summary>Dimensions are display pixels. Output describes the response body when present.</summary>
 public sealed record OrientImageResponse(
     string Decision,
     int? Degrees,
@@ -8,7 +8,8 @@ public sealed record OrientImageResponse(
     int? Votes,
     int Width,
     int Height,
-    OrientationOutput? Output);
+    OrientationOutput? Output,
+    bool Standardized = false);
 
 public sealed record OrientationOutput(
     string MediaType,

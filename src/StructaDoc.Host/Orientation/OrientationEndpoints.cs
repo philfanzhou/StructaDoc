@@ -29,13 +29,14 @@ internal static class OrientationEndpoints
 
     public static void MapImageOrientation(this IEndpointRouteBuilder endpoints)
     {
-        var route = endpoints.MapPost("/api/v1/image/orient", HandleAsync)
+        var route = endpoints.MapPost("/api/v2/image/orient", HandleAsync)
             .WithName("OrientImage")
-            .WithSummary("Detect or correct one caller-owned JPEG or PNG through signed S3 requests.")
-            .WithDescription("Use detect, auto or rotate. Positive degrees are clockwise after EXIF. Only rotated writes a new object.")
+            .WithSummary("Normalize and orient one caller-owned image through signed S3 GET.")
+            .WithDescription("Use detect, auto or rotate. Positive degrees are clockwise after EXIF. Changed images return binary with base64 JSON metadata in Orientation-Result.")
             .RequireAuthorization(AuthorizationPolicies.ImageOrient)
             .WithMetadata(new RequestSizeLimitAttribute(32 * 1024))
-            .Produces<OrientImageResponse>();
+            .Produces<OrientImageResponse>()
+            .Produces(200, typeof(byte[]), "image/jpeg", "image/png");
         foreach (int status in new[] { 400, 401, 403, 409, 413, 415, 429, 500, 502, 503, 504 })
         {
             route.ProducesProblem(status);
@@ -50,7 +51,13 @@ internal static class OrientationEndpoints
         deadline.CancelAfter(TimeSpan.FromSeconds(options.TimeoutSeconds));
         try
         {
-            return Results.Ok(await service.ProcessAsync(request, deadline.Token));
+            await service.ProcessAsync(request, response, deadline.Token);
+            return Results.Empty;
+        }
+        catch (Exception) when (response.HasStarted)
+        {
+            response.HttpContext.Abort();
+            return Results.Empty;
         }
         catch (OrientationFailure ex)
         {
