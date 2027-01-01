@@ -11,7 +11,7 @@ namespace StructaDoc.Host.Tests;
 
 public sealed class OrientationTests
 {
-    private const string Route = "/api/v1/image/orient";
+    private const string Route = "/api/v2/image/orient";
     private const string Origin = "https://objects.example.test";
 
     private static string Url(string key) =>
@@ -71,33 +71,36 @@ public sealed class OrientationTests
         using var http = host.CreateClient();
         var key = await CreateApiClientAsync(host, AuthenticationScopes.ImageOrient);
         http.DefaultRequestHeaders.Add("Authorization", $"ApiKey {key.Credential}");
-        var request = new OrientImageRequest("rotate", Url("input"), Convert.ToHexString(SHA256.HashData(raw)), Url("output"), 90);
+        var request = new OrientImageRequest("rotate", Url("input"), Convert.ToHexString(SHA256.HashData(raw)), 90);
         using var denied = await http.PostAsJsonAsync(Route, request with { SourceUrl = Url("input").Replace(Origin, "https://other.test") }, token);
         Assert.Equal(HttpStatusCode.BadRequest, denied.StatusCode);
-        using var same = await http.PostAsJsonAsync(Route, request with { DestinationUrl = Url("input") }, token);
+        using var same = await http.PostAsJsonAsync(Route, new { request.Mode, request.SourceUrl, request.SourceSha256, request.Degrees, destinationUrl = Url("input") }, token);
         Assert.Equal(HttpStatusCode.BadRequest, same.StatusCode);
         Assert.Equal(0, storage.Reads);
         using var stale = await http.PostAsJsonAsync(Route, request with { SourceSha256 = new string('0', 64) }, token);
         Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
         Assert.Null(storage.Destination);
-        using var detect = await http.PostAsJsonAsync(Route, request with { Mode = "detect", Degrees = null, DestinationUrl = null }, token);
+        using var detect = await http.PostAsJsonAsync(Route, request with { Mode = "detect", Degrees = null }, token);
         Assert.Equal(HttpStatusCode.OK, detect.StatusCode);
         Assert.Null(storage.Destination);
         using var response = await http.PostAsJsonAsync(Route, request, token);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var result = await response.Content.ReadFromJsonAsync<OrientImageResponse>(token);
+        var result = System.Text.Json.JsonSerializer.Deserialize<OrientImageResponse>(
+            Convert.FromBase64String(Assert.Single(response.Headers.GetValues("Orientation-Result"))),
+            System.Text.Json.JsonSerializerOptions.Web);
         Assert.Equal("rotated", result!.Decision);
         Assert.Equal(jpeg ? "jpeg-q92-444" : "png", result.Output!.Encoding);
         Assert.Equal(jpeg ? "image/jpeg" : "image/png", result.Output!.MediaType);
-        Assert.NotNull(storage.Destination);
-        Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(storage.Destination)), result.Output.Sha256);
-        using var page = SKBitmap.Decode(storage.Destination);
+        Assert.Null(storage.Destination);
+        var bytes = await response.Content.ReadAsByteArrayAsync(token);
+        Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(bytes)), result.Output.Sha256);
+        using var page = SKBitmap.Decode(bytes);
         Assert.Equal(167, page.Width);
         Assert.Equal(125, page.Height);
         Assert.True(page.GetPixel(155, 10).Red < 16);
         Assert.True(page.GetPixel(10, 10).Red > 240);
         using var replay = await http.PostAsJsonAsync(Route, request, token);
-        Assert.Equal(HttpStatusCode.Conflict, replay.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
     }
 
     [Fact]
@@ -121,10 +124,12 @@ public sealed class OrientationTests
         using var http = host.CreateClient();
         var key = await CreateApiClientAsync(host, AuthenticationScopes.ImageOrient);
         http.DefaultRequestHeaders.Add("Authorization", $"ApiKey {key.Credential}");
-        var request = new OrientImageRequest("rotate", Url("input"), Convert.ToHexString(SHA256.HashData(raw)), Url("output"), 270);
+        var request = new OrientImageRequest("rotate", Url("input"), Convert.ToHexString(SHA256.HashData(raw)), 270);
         using var response = await http.PostAsJsonAsync(Route, request, token);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var result = await response.Content.ReadFromJsonAsync<OrientImageResponse>(token);
+        var result = System.Text.Json.JsonSerializer.Deserialize<OrientImageResponse>(
+            Convert.FromBase64String(Assert.Single(response.Headers.GetValues("Orientation-Result"))),
+            System.Text.Json.JsonSerializerOptions.Web);
         Assert.Equal("jpeg-q92-444", result!.Output!.Encoding);
         Assert.Equal(1001, result.Output.Width);
         Assert.Equal(751, result.Output.Height);
@@ -143,7 +148,7 @@ public sealed class OrientationTests
             b.ConfigureServices(s => s.AddHttpClient("orientation-s3").ConfigurePrimaryHttpMessageHandler(() => storage));
         });
         using var http = host.CreateClient();
-        var request = new OrientImageRequest("auto", Url("page"), Convert.ToHexString(SHA256.HashData(raw)), Url("out"));
+        var request = new OrientImageRequest("auto", Url("page"), Convert.ToHexString(SHA256.HashData(raw)));
         using var anonymous = await http.PostAsJsonAsync(Route, request, token);
         Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
         var other = await CreateApiClientAsync(host, AuthenticationScopes.ImageRecognize);
@@ -159,6 +164,39 @@ public sealed class OrientationTests
         var result = await response.Content.ReadFromJsonAsync<OrientImageResponse>(token);
         Assert.Equal("uncertain", result!.Decision);
         Assert.Null(result.Degrees);
+        Assert.Null(storage.Destination);
+    }
+
+    [Theory]
+    [InlineData(9000, 64, SKEncodedImageFormat.Png, 8192)]
+    [InlineData(256, 192, SKEncodedImageFormat.Webp, 256)]
+    public async Task Normalization_returns_verified_bytes_even_on_abstention(int width, int height, SKEncodedImageFormat format, int expectedWidth)
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var page = new SKBitmap(width, height, isOpaque: true);
+        page.Erase(SKColors.White);
+        using var encoded = page.Encode(format, 95);
+        var raw = encoded.ToArray();
+        var storage = new Storage(raw);
+        using var app = new HostWebApplicationFactory();
+        using var host = app.WithWebHostBuilder(b =>
+        {
+            b.UseSetting("Orientation:S3Origin", Origin);
+            b.ConfigureServices(s => s.AddHttpClient("orientation-s3").ConfigurePrimaryHttpMessageHandler(() => storage));
+        });
+        using var http = host.CreateClient();
+        var key = await CreateApiClientAsync(host, AuthenticationScopes.ImageOrient);
+        http.DefaultRequestHeaders.Add("Authorization", $"ApiKey {key.Credential}");
+        var request = new OrientImageRequest("auto", Url("page"), Convert.ToHexString(SHA256.HashData(raw)));
+        using var response = await http.PostAsJsonAsync(Route, request, token);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var result = System.Text.Json.JsonSerializer.Deserialize<OrientImageResponse>(
+            Convert.FromBase64String(Assert.Single(response.Headers.GetValues("Orientation-Result"))),
+            System.Text.Json.JsonSerializerOptions.Web);
+        Assert.True(result!.Standardized);
+        Assert.Equal("uncertain", result.Decision);
+        Assert.Equal(expectedWidth, result.Output!.Width);
+        Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(await response.Content.ReadAsByteArrayAsync(token))), result.Output.Sha256);
         Assert.Null(storage.Destination);
     }
 }

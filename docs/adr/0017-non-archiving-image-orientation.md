@@ -1,6 +1,6 @@
 # ADR-0017: Local image orientation for caller-owned objects
 
-- Status: Accepted
+- Status: Superseded by [ADR-0018](0018-read-only-orientation.md) for transport, normalization and limits
 - Date: 2027-01-01
 
 ## Context

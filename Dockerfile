@@ -82,6 +82,7 @@ RUN if [ -n "${APT_MIRROR}" ]; then \
         fonts-liberation2 \
         fonts-noto-cjk \
         fonts-noto-core \
+        libheif1 libheif-plugin-libde265 libheif-plugin-aomdec \
         libjpeg-turbo-progs \
         poppler-utils \
         libreoffice-calc-nogui \

@@ -31,8 +31,8 @@ internal sealed class OrientationDetector : IDisposable
 
     public Estimate Detect(PagePixels page, CancellationToken token)
     {
-        if (Math.Min(page.Width, page.Height) < 40) return new(null, 0, 0);
         using var decoded = page.Decode(preview: true);
+        if (Math.Min(page.Width, page.Height) < 40) return new(null, 0, 0);
         using var oriented = page.Origin == 1 ? null : PagePixels.Transform(decoded, page.Origin);
         var bm = oriented ?? decoded;
         // Two central crops with four rotations each, normalized in NCHW order.

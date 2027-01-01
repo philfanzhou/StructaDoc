@@ -1,57 +1,96 @@
 using System.Runtime.InteropServices;
 using SkiaSharp;
-using StructaDoc.Host.Layout;
 
 namespace StructaDoc.Host.Orientation;
 
 internal sealed class PagePixels : IDisposable
 {
-    private readonly SKCodec codec;
+    internal const int OutputLimit = 15 * 1024 * 1024;
+    private readonly SKCodec? codec;
+    private readonly SKBitmap? decoded;
     public bool Jpeg { get; }
+    public bool PreserveProfile { get; }
+    public bool NeedsNormalization { get; }
     public string MediaType => Jpeg ? "image/jpeg" : "image/png";
     public int Origin { get; }
-    public int Width => Origin >= 5 ? codec.Info.Height : codec.Info.Width;
-    public int Height => Origin >= 5 ? codec.Info.Width : codec.Info.Height;
+    public int Width { get; }
+    public int Height { get; }
 
-    private PagePixels(SKCodec codec, bool jpeg)
+    private PagePixels(SKBitmap bitmap)
+    {
+        decoded = bitmap;
+        Origin = 1;
+        Width = bitmap.Width;
+        Height = bitmap.Height;
+        Jpeg = bitmap.AlphaType == SKAlphaType.Opaque;
+        NeedsNormalization = true;
+    }
+
+    private PagePixels(SKCodec codec, byte[] raw)
     {
         this.codec = codec;
-        Jpeg = jpeg;
         Origin = (int)codec.EncodedOrigin;
+        Width = Origin >= 5 ? codec.Info.Height : codec.Info.Width;
+        Height = Origin >= 5 ? codec.Info.Width : codec.Info.Height;
+        var format = codec.EncodedFormat;
+        PreserveProfile = format is SKEncodedImageFormat.Jpeg or SKEncodedImageFormat.Png;
+        Jpeg = format == SKEncodedImageFormat.Jpeg || !PreserveProfile && codec.Info.IsOpaque;
+        NeedsNormalization = !PreserveProfile || raw.Length > OutputLimit ||
+            Width > 8192 || Height > 8192 || (long)Width * Height > 16_000_000 ||
+            format == SKEncodedImageFormat.Png && raw[24] > 8;
+    }
+
+    internal static void CheckBounds(int width, int height)
+    {
+        if (width <= 0 || height <= 0) throw OrientationFailure.InvalidImage();
+        if (width > 16384 || height > 16384 || (long)width * height > 52_000_000)
+            throw OrientationFailure.TooLarge();
     }
 
     public static PagePixels Open(byte[] raw)
     {
-        var header = ImageInspection.Parse(raw);
-        if (header.Verdict == ImageVerdict.PixelBoundExceeded || header.StoredWidth > 8192 ||
-            header.StoredHeight > 8192 || (long)header.StoredWidth * header.StoredHeight > 16_000_000)
-        {
-            throw OrientationFailure.TooLarge();
-        }
-        bool jpeg = header.MediaType == "image/jpeg";
-        if (header.Verdict != ImageVerdict.Supported ||
-            jpeg && (raw[^2] != 255 || raw[^1] != 217) ||
-            !jpeg && (raw.Length < 45 || raw[24] > 8 || !raw.AsSpan().EndsWith(PngEnd)))
-        {
-            throw OrientationFailure.InvalidImage();
-        }
+        if (raw.Length < 12) throw OrientationFailure.InvalidImage();
+        if (HeifImage.IsContainer(raw)) return new PagePixels(HeifImage.Decode(raw));
         using var data = SKData.CreateCopy(raw);
-        var codec = SKCodec.Create(data);
-        if (codec is null || codec.Info.Width != header.StoredWidth || codec.Info.Height != header.StoredHeight ||
-            codec.FrameCount > 1 || codec.EncodedFormat != (jpeg ? SKEncodedImageFormat.Jpeg : SKEncodedImageFormat.Png))
+        var codec = SKCodec.Create(data) ?? throw OrientationFailure.InvalidImage();
+        try
         {
-            codec?.Dispose();
-            throw OrientationFailure.InvalidImage();
+            CheckBounds(codec.Info.Width, codec.Info.Height);
+            switch (codec.EncodedFormat)
+            {
+                case SKEncodedImageFormat.Jpeg when raw[^2] == 255 && raw[^1] == 217:
+                case SKEncodedImageFormat.Bmp:
+                case SKEncodedImageFormat.Webp when codec.FrameCount <= 1:
+                    break;
+                case SKEncodedImageFormat.Png when raw.Length >= 45 && raw.AsSpan().EndsWith(PngEnd):
+                    for (int i = 8; i <= raw.Length - 12;)
+                    {
+                        int length = System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(raw.AsSpan(i));
+                        if (length < 0 || length > raw.Length - i - 12 || raw.AsSpan(i + 4, 4).SequenceEqual("acTL"u8))
+                            throw OrientationFailure.InvalidImage();
+                        i += length + 12;
+                    }
+                    break;
+                default:
+                    throw OrientationFailure.InvalidImage();
+            }
+            return new PagePixels(codec, raw);
         }
-        return new PagePixels(codec, jpeg);
+        catch
+        {
+            codec.Dispose();
+            throw;
+        }
     }
 
     private static ReadOnlySpan<byte> PngEnd => [0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130];
 
     public SKBitmap Decode(bool preview)
     {
+        if (decoded != null) return decoded.Copy();
+        ArgumentNullException.ThrowIfNull(codec);
         float scale = 1;
-        while (preview && Jpeg && scale > .125f && Math.Min(Width, Height) * scale >= 1200)
+        while (preview && codec.EncodedFormat == SKEncodedImageFormat.Jpeg && scale > .125f && Math.Min(Width, Height) * scale >= 1200)
         {
             scale /= 2;
         }
@@ -96,5 +135,9 @@ internal sealed class PagePixels : IDisposable
         return result;
     }
 
-    public void Dispose() => codec.Dispose();
+    public void Dispose()
+    {
+        codec?.Dispose();
+        decoded?.Dispose();
+    }
 }
