@@ -54,6 +54,7 @@ public sealed class ApiDescriptionTests
     [InlineData("/api/v1/documents/{documentId}/parse-runs", "post", "parses:write")]
     [InlineData("/api/v1/parse-runs/{id}", "get", "parses:read")]
     [InlineData("/api/v1/layout/detect", "post", "layout:detect")]
+    [InlineData("/api/v1/image/orient", "post", "image:orient")]
     [InlineData("/api/v1/image/recognize", "post", "image:recognize")]
     public async Task A_scope_gated_operation_names_its_scope_and_offers_the_credential(
         string path,

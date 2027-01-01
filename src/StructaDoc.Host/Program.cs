@@ -25,6 +25,7 @@ using StructaDoc.Host.Layout;
 using StructaDoc.Host.Logging;
 using StructaDoc.Host.Migrations;
 using StructaDoc.Host.OpenApi;
+using StructaDoc.Host.Orientation;
 using StructaDoc.Host.ParseRuns;
 using StructaDoc.Host.Providers;
 using StructaDoc.Host.Recognition;
@@ -304,6 +305,7 @@ builder.Services.AddImageRecognition(recognitionOptions);
 // The recognition endpoint's own overload bound, for the layout gate's reason and kept separate
 // from it so recognition traffic never changes how the layout route answers.
 builder.Services.AddSingleton<ImageRecognizeInFlightGate>();
+builder.Services.AddImageOrientation(builder.Configuration);
 builder.Services.AddProviderResults(
     providerResultOptions,
     providerResultNormalizationOptions);
@@ -534,6 +536,7 @@ app.MapLayoutDetect();
 // The public non-archiving image text-recognition endpoint (ADR-0015): API clients holding the
 // `image:recognize` scope only, and only when Recognition:Enabled is on.
 app.MapImageRecognize();
+app.MapImageOrientation();
 app.MapResourceDeletion();
 
 app.MapServiceMantleHealthEndpoints();

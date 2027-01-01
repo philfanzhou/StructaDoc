@@ -19,13 +19,14 @@ public static class AuthenticationScopes
     /// like <see cref="LayoutDetect"/>, and independent of it: neither scope grants the other.
     /// </summary>
     public const string ImageRecognize = "image:recognize";
+    public const string ImageOrient = "image:orient";
 
     public static IReadOnlyList<string> All { get; } = Array.AsReadOnly(
-        [DocumentsRead, DocumentsWrite, ParsesRead, ParsesWrite, LayoutDetect, ImageRecognize]);
+        [DocumentsRead, DocumentsWrite, ParsesRead, ParsesWrite, LayoutDetect, ImageRecognize, ImageOrient]);
 
     public static bool IsKnown(string scope)
     {
         return scope is DocumentsRead or DocumentsWrite or ParsesRead or ParsesWrite or LayoutDetect
-            or ImageRecognize;
+            or ImageRecognize or ImageOrient;
     }
 }

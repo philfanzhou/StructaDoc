@@ -31,6 +31,7 @@ This directory contains StructaDoc's architecture decisions, cross-component spe
 | [ADR-0014](./adr/0014-cloud-layout-backend.md) | Accepted | Serve the non-archiving layout mode through the configured MinerU Cloud Provider when explicitly selected |
 | [ADR-0015](./adr/0015-non-archiving-image-text-recognition.md) | Accepted | Add a separate, explicitly enabled, non-archiving image text-recognition mode served by the configured MinerU Cloud Provider |
 | [ADR-0016](./adr/0016-postgresql-control-plane.md) | Accepted | Allow an externally configured PostgreSQL control plane for a single instance |
+| [ADR-0017](./adr/0017-non-archiving-image-orientation.md) | Accepted | Process caller-owned images without archiving them |
 
 ## Specifications
 
@@ -50,6 +51,7 @@ This directory contains StructaDoc's architecture decisions, cross-component spe
 | [Continuous Integration](./development/continuous-integration.md) | Build, database contracts, production container, and browser validation |
 | [Database Support](./development/database-support.md) | Providers, migrations, configuration, and verification matrix |
 | [Document Reading](./development/document-reading.md) | Listing, detail, download, caching, and Range semantics |
+| [Image orientation](./development/image-orientation.md) | Local CPU inference, caller-signed S3 requests, limits and output |
 | [File Storage](./development/file-storage.md) | Local/S3 persistence, upload validation, and conflict-safe writes |
 | [MinerU HTTP Providers](./development/mineru-http-providers.md) | Cloud signed upload, Local multipart, polling, result streaming, the layout runtime protocol, the cloud layout backend, and SSRF boundaries |
 | [Observability](./development/observability.md) | Service identity, the sanitizing Serilog console pipeline, and their guarantees |

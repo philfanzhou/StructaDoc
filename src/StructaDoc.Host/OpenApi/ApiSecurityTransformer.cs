@@ -36,6 +36,7 @@ internal sealed class ApiSecurityTransformer : IOpenApiOperationTransformer
                 or AuthorizationPolicies.ParsesRead
                 or AuthorizationPolicies.ParsesWrite => RequireScope(operation, context.Document, policy),
             AuthorizationPolicies.LayoutDetect
+                or AuthorizationPolicies.ImageOrient
                 or AuthorizationPolicies.ImageRecognize => RequireApiClientScope(
                 operation, context.Document, policy),
             AuthorizationPolicies.Administrator =>
