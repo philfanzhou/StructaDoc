@@ -55,6 +55,60 @@ public sealed class OrientationTests
     }
 
     [Theory]
+    [InlineData("document")]
+    [InlineData("gain")]
+    [InlineData("iso")]
+    public async Task Camera_auxiliary_frames_are_not_arbitrary_concatenations(string kind)
+    {
+        static byte[] Segment(byte marker, string text)
+        {
+            var data = System.Text.Encoding.UTF8.GetBytes(text);
+            return [0xff, marker, 0, checked((byte)(data.Length + 2)), .. data];
+        }
+        const string xmp = "http://ns.adobe.com/xap/1.0/\0";
+        var page = Page(true, blank: true);
+        byte[] mpf = kind == "document" ? [] : Segment(0xe2, "MPF\0");
+        byte[] iso = kind == "iso" ? Segment(0xe2, "urn:iso:std:iso:ts:21496:-1") : [];
+        byte[] aux = [0xff, 0xd8, .. iso, .. Segment(0xe1, xmp + (kind == "iso"
+            ? "xmlns:HDRGainMap=\"hdr\"" : "hdrgm:GainMapMax=\"1\"")), .. page[2..]];
+        byte[] Photo(int count) =>
+            [0xff, 0xd8, .. mpf, .. iso, .. Segment(0xe1, xmp + (kind switch
+            {
+                "document" => $"MiCamera:XMPMeta=\"&lt;docPhoto rawLength=&quot;{count}&quot;\"",
+                "gain" => $"Item:Semantic=\"GainMap\" Item:Length=\"{count}\"",
+                _ => "",
+            })), .. page[2..], .. aux];
+
+        var token = TestContext.Current.CancellationToken;
+        var raw = Photo(aux.Length);
+        var storage = new Storage(raw);
+        using var app = new HostWebApplicationFactory();
+        using var host = app.WithWebHostBuilder(b =>
+        {
+            b.UseSetting("Orientation:S3Origin", Origin);
+            b.ConfigureServices(s => s.AddHttpClient("orientation-s3").ConfigurePrimaryHttpMessageHandler(() => storage));
+        });
+        using var http = host.CreateClient();
+        var key = await CreateApiClientAsync(host, AuthenticationScopes.ImageOrient);
+        http.DefaultRequestHeaders.Add("Authorization", $"ApiKey {key.Credential}");
+        async Task<HttpStatusCode> Send()
+        {
+            var request = new OrientImageRequest("auto", Url("input"), Convert.ToHexString(SHA256.HashData(raw)), null);
+            using var response = await http.PostAsJsonAsync(Route, request, token);
+            return response.StatusCode;
+        }
+        Assert.Equal(HttpStatusCode.OK, await Send());
+        if (kind != "iso")
+        {
+            Photo(aux.Length + 1).CopyTo(raw, 0);
+            Assert.Equal(HttpStatusCode.UnsupportedMediaType, await Send());
+        }
+        Photo(aux.Length).CopyTo(raw, 0);
+        raw[^1] = 0;
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, await Send());
+    }
+
+    [Theory]
     [InlineData("C28BFC0500000000")]
     [InlineData("B84AF73F00000000")]
     public async Task Only_verified_legacy_trailers_are_removed_after_source_validation(string prefix)
