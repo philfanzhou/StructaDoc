@@ -35,6 +35,7 @@ internal sealed class OrientationService(
             throw new OrientationFailure(409, "orientation-source-changed");
         }
 
+        bool unwrapped = JpegEnvelope.Unwrap(ref raw);
         // Serialize large decodes as well as transforms under the memory budget.
         bool locked = false;
         try
@@ -45,10 +46,14 @@ internal sealed class OrientationService(
                 locked = true;
             }
             using var page = PagePixels.Open(raw);
-            if (!locked && page.NeedsNormalization)
+            if (!locked && (unwrapped || page.NeedsNormalization))
             {
                 await rotations.WaitAsync(token);
                 locked = true;
+            }
+            if (unwrapped)
+            {
+                using var verified = page.Decode(preview: false);
             }
             var estimate = request.Mode == "rotate"
                 ? new Estimate(request.Degrees, null, null)
@@ -58,7 +63,7 @@ internal sealed class OrientationService(
                 estimate.Degrees, estimate.Confidence, estimate.Votes, page.Width, page.Height, null);
             token.ThrowIfCancellationRequested();
             http.Headers.CacheControl = "no-store";
-            if (request.Mode == "detect" || (!page.NeedsNormalization && estimate.Degrees is not > 0))
+            if (request.Mode == "detect" || (!unwrapped && !page.NeedsNormalization && estimate.Degrees is not > 0))
             {
                 await http.WriteAsJsonAsync(response, token);
                 return;
@@ -69,7 +74,9 @@ internal sealed class OrientationService(
                 locked = true;
             }
             int degrees = estimate.Degrees ?? 0;
-            var (bytes, encoding) = await PageEncoder.RotateAsync(page, raw, degrees, token);
+            var (bytes, encoding) = unwrapped && !page.NeedsNormalization && page.Origin == 1 && degrees == 0
+                ? (raw, "jpeg-original")
+                : await PageEncoder.RotateAsync(page, raw, degrees, token);
             using var check = PagePixels.Open(bytes);
             if (check.Origin != 1 || check.NeedsNormalization || check.MediaType != page.MediaType)
                 throw new OrientationFailure(500, "orientation-output-invalid");
@@ -77,7 +84,7 @@ internal sealed class OrientationService(
             var result = response with
             {
                 Decision = degrees == 0 ? response.Decision : "rotated",
-                Standardized = page.NeedsNormalization || (long)check.Width * check.Height != (long)page.Width * page.Height,
+                Standardized = unwrapped || page.NeedsNormalization || (long)check.Width * check.Height != (long)page.Width * page.Height,
                 Output = new OrientationOutput(check.MediaType, check.Width, check.Height, bytes.Length,
                     Convert.ToHexStringLower(SHA256.HashData(bytes)), encoding)
             };

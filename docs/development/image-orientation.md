@@ -73,3 +73,20 @@ for saturation, 503 for disabled processing, 502 for read failure, 504 for
 deadline expiry and 500 for processing errors. Discard partial responses.
 Retry against the same input revision with a fresh signature. Publish at most
 once under the owner's attempt and revision guard.
+
+### Legacy JPEG trailers
+
+The source SHA-256 covers every uploaded byte. After the first structural JPEG
+end marker, the only supported trailer is an eight-byte tag (C28BFC0500000000
+or B84AF73F00000000 in wire order) and the 16-byte MD5 format checksum of
+the preceding JPEG. Require a full decode within the existing pixel limits.
+A camera photo can also have one auxiliary JPEG. Recognize MiCamera document
+rawLength, MPF gain maps with a matching Item length and gain metadata, or
+MPF with ISO 21496 markers on both frames and auxiliary HDR map metadata.
+Check both marker streams and require the auxiliary frame to end at the file
+boundary. The primary canvas is authoritative. Preserve the container on
+no change. Pixel transformations need not retain auxiliary data.
+
+Reject other suffixes, unmarked concatenations and incomplete streams. Detect
+remains read-only. Auto returns sanitized bytes even for an unchanged direction.
+When possible, jpeg-original preserves the JPEG stream without recompression.
