@@ -73,3 +73,13 @@ for saturation, 503 for disabled processing, 502 for read failure, 504 for
 deadline expiry and 500 for processing errors. Discard partial responses.
 Retry against the same input revision with a fresh signature. Publish at most
 once under the owner's attempt and revision guard.
+
+### Legacy JPEG trailers
+
+The source SHA-256 covers every uploaded byte. After the first structural JPEG
+end marker, the only supported trailer is an eight-byte tag (C28BFC0500000000
+or B84AF73F00000000 in wire order) and the 16-byte MD5 format checksum of
+the preceding JPEG. Require a full decode within the existing pixel limits.
+Reject other suffixes, concatenated images and incomplete streams. Detect
+remains read-only. Auto returns sanitized bytes even for an unchanged direction.
+When possible, jpeg-original preserves the JPEG stream without recompression.

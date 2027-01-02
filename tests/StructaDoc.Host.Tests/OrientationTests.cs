@@ -55,6 +55,53 @@ public sealed class OrientationTests
     }
 
     [Theory]
+    [InlineData("C28BFC0500000000")]
+    [InlineData("B84AF73F00000000")]
+    public async Task Only_verified_legacy_trailers_are_removed_after_source_validation(string prefix)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var page = Page(true, blank: true);
+        // Marker bytes in a comment are not the end of the outer JPEG.
+        byte[] clean = [0xff, 0xd8, 0xff, 0xfe, 0, 4, 0xff, 0xd9, .. page[2..]];
+        byte[] raw = [.. clean, .. Convert.FromHexString(prefix), .. MD5.HashData(clean)];
+        var storage = new Storage(raw);
+        using var app = new HostWebApplicationFactory();
+        using var host = app.WithWebHostBuilder(b =>
+        {
+            b.UseSetting("Orientation:S3Origin", Origin);
+            b.ConfigureServices(s => s.AddHttpClient("orientation-s3").ConfigurePrimaryHttpMessageHandler(() => storage));
+        });
+        using var http = host.CreateClient();
+        var key = await CreateApiClientAsync(host, AuthenticationScopes.ImageOrient);
+        http.DefaultRequestHeaders.Add("Authorization", $"ApiKey {key.Credential}");
+        var request = new OrientImageRequest("auto", Url("input"), Convert.ToHexString(SHA256.HashData(raw)), null);
+        using var response = await http.PostAsJsonAsync(Route, request, token);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(clean, await response.Content.ReadAsByteArrayAsync(token));
+        Assert.True(response.Headers.Contains("Orientation-Result"));
+        using var wrongSource = await http.PostAsJsonAsync(Route,
+            request with { SourceSha256 = Convert.ToHexString(SHA256.HashData(clean)) }, token);
+        Assert.Equal(HttpStatusCode.Conflict, wrongSource.StatusCode);
+
+        async Task Invalid()
+        {
+            using var bad = await http.PostAsJsonAsync(Route,
+                request with { SourceSha256 = Convert.ToHexString(SHA256.HashData(raw)) }, token);
+            Assert.Equal(HttpStatusCode.UnsupportedMediaType, bad.StatusCode);
+        }
+        raw[^24] ^= 1;
+        await Invalid();
+        raw[^24] ^= 1;
+        raw[^1] ^= 1;
+        await Invalid();
+        raw[^2] = 0xff;
+        raw[^1] = 0xd9;
+        await Invalid();
+        raw[^25] = 0;
+        await Invalid();
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task Rotates_once_preserves_format_and_checks_hash_before_writing(bool jpeg)
