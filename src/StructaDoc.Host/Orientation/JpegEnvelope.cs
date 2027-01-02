@@ -9,7 +9,7 @@ internal static class JpegEnvelope
     // progressive images can have multiple entropy-coded scans.
     internal static bool Unwrap(ref byte[] raw)
     {
-        if (!raw.AsSpan().StartsWith([ (byte)0xff, (byte)0xd8 ])) return false;
+        if (!raw.AsSpan().StartsWith([(byte)0xff, (byte)0xd8])) return false;
         int offset = 2;
         bool scan = false, sawScan = false;
         while (offset < raw.Length)
