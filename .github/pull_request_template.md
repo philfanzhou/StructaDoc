@@ -1,40 +1,32 @@
-> Fill in the body in English. Use the English conventional commit format for the title
-> (`feat:` / `fix:` / `docs:` …).
+> 标题和正文用中文。标题保留 Conventional Commits 类型前缀，例如 `fix: 修复输入校验`。
 
-## Summary
+## 概述
 
-Explain the problem being solved and what this change does.
+说明要解决的问题和本次改动。
 
 Closes #
 
-## Scope
+## 范围
 
-Reference the "Scope" section of the linked issue and account for each item:
+引用关联 Issue 的“范围”，逐项说明已完成的工作。
 
-- **In scope, completed:**
-- **Deliberately not fixed this time:** list them here as
-  `#NNN — one-sentence description`; write "None" when confirmed absent.
+列出本次有意保留的问题，每项用 `#NNN` 和一句话说明。确认没有时写“无”。
 
-## Contract and compatibility
+## 契约与兼容性
 
-- **Guaranteed behavior and non-guarantees:** whether they match the issue; write "None"
-  when not applicable.
-List the impact on the public API, the Canonical Model, the Parse Run state machine,
-Providers, SQLite/PostgreSQL/MySQL/MariaDB, migrations, configuration, authentication,
-security boundaries, or deployment. Write "None" when there is no impact.
+说明保证和不保证的行为是否与 Issue 一致。不适用时写“无”。
 
-## Verification
+列出对公开 API、Canonical Model、Parse Run 状态机、Provider、SQLite/PostgreSQL/MySQL/MariaDB、迁移、配置、认证、安全边界或部署的影响。没有影响时写“无”。
 
-List the commands actually run and their results, and check the applicable items:
+## 验证
 
-- [ ] Web dependency install and production build pass (`npm ci`, `npm run build`)
-- [ ] .NET solution restore and build pass
-- [ ] Automated tests that do not require Docker pass
-- [ ] The relevant database contract tests pass
-- [ ] Public API changes are verified through OpenAPI export and client generation
-- [ ] When containers or user flows are involved, the production image and basic browser
-      functionality are verified
-- [ ] When behavior, contracts, or operational procedures change, the authoritative
-      documentation is updated in sync
-- [ ] No secrets, credentials, connection strings, or private document samples are
-      included
+列出实际执行的命令和结果，勾选适用项。
+
+- [ ] Web 依赖安装和生产构建通过（`npm ci`、`npm run build`）
+- [ ] .NET 解决方案还原和构建通过
+- [ ] 无需 Docker 的自动化测试通过
+- [ ] 相关数据库契约测试通过
+- [ ] 公开 API 变更已通过 OpenAPI 导出和客户端生成验证
+- [ ] 涉及容器或用户流程时，已验证生产镜像和浏览器基本功能
+- [ ] 行为、契约或运维流程变化时，已同步更新权威文档
+- [ ] 未包含密钥、凭据、连接字符串或私有文档样本

@@ -85,6 +85,4 @@ This directory contains StructaDoc's architecture decisions, cross-component spe
 - Implementation notes describe current code and verification facts.
 - Planning, implementation, and verification status must remain explicit.
 - Database differences must not change the domain model, public API, or job lifecycle.
-- Product and technical documentation, code comments, logs, and exceptions use English.
-  Repository workflow and constraint documents also use English, as defined by
-  [`AGENTS.md`](../AGENTS.md).
+- 项目文档、协作规则和代码注释使用中文，详见[协作规范](../AGENTS.md)。日志和异常消息沿用现有运行时约定。
