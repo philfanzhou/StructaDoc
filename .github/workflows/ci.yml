@@ -98,13 +98,34 @@ jobs:
           --report-trx
           --results-directory artifacts/test-results
 
+      # 记录动态测试清单与来源清单：CI gate 逐条核对发现清单与 TRX，不依赖固定计数基线。
+      - name: Record discovered tests
+        run: |
+          mkdir -p artifacts/test-results
+          dotnet test StructaDoc.slnx \
+            --configuration Release \
+            --no-build \
+            --no-restore \
+            --list-tests \
+            > artifacts/test-results/discovery.txt
+
+      - name: Record test evidence manifest
+        run: >-
+          python3 scripts/ci/verify_ci_evidence.py record-manifest
+          --directory artifacts/test-results
+          --job build-and-test
+          --repository "$GITHUB_REPOSITORY"
+          --commit "$GITHUB_SHA"
+          --run-id "$GITHUB_RUN_ID"
+          --run-attempt "$GITHUB_RUN_ATTEMPT"
+
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v7.0.1
         with:
           name: unit-test-results
           path: artifacts/test-results
-          if-no-files-found: ignore
+          if-no-files-found: error
 
   format-check:
     name: Verify .NET formatting
@@ -232,13 +253,33 @@ jobs:
           --report-trx
           --results-directory artifacts/libreoffice-integration-results
 
+      - name: Record discovered LibreOffice tests
+        run: |
+          mkdir -p artifacts/libreoffice-integration-results
+          dotnet test tests/StructaDoc.Persistence.Tests/StructaDoc.Persistence.Tests.csproj \
+            --configuration Release \
+            --no-build \
+            --no-restore \
+            --list-tests \
+            > artifacts/libreoffice-integration-results/discovery.txt
+
+      - name: Record LibreOffice test evidence manifest
+        run: >-
+          python3 scripts/ci/verify_ci_evidence.py record-manifest
+          --directory artifacts/libreoffice-integration-results
+          --job libreoffice-integration
+          --repository "$GITHUB_REPOSITORY"
+          --commit "$GITHUB_SHA"
+          --run-id "$GITHUB_RUN_ID"
+          --run-attempt "$GITHUB_RUN_ATTEMPT"
+
       - name: Upload LibreOffice integration results
         if: always()
         uses: actions/upload-artifact@v7.0.1
         with:
           name: libreoffice-integration-results
           path: artifacts/libreoffice-integration-results
-          if-no-files-found: ignore
+          if-no-files-found: error
 
   # The optional layout inference worker (ADR-0013) is a Python component with
   # its own pinned environment. This job installs that environment from
@@ -388,13 +429,33 @@ jobs:
           --report-trx
           --results-directory artifacts/database-contract-results
 
+      - name: Record discovered database contract tests
+        run: |
+          mkdir -p artifacts/database-contract-results
+          dotnet test tests/StructaDoc.DatabaseContractTests/StructaDoc.DatabaseContractTests.csproj \
+            --configuration Release \
+            --no-build \
+            --no-restore \
+            --list-tests \
+            > artifacts/database-contract-results/discovery.txt
+
+      - name: Record database contract test evidence manifest
+        run: >-
+          python3 scripts/ci/verify_ci_evidence.py record-manifest
+          --directory artifacts/database-contract-results
+          --job database-contracts
+          --repository "$GITHUB_REPOSITORY"
+          --commit "$GITHUB_SHA"
+          --run-id "$GITHUB_RUN_ID"
+          --run-attempt "$GITHUB_RUN_ATTEMPT"
+
       - name: Upload database contract results
         if: always()
         uses: actions/upload-artifact@v7.0.1
         with:
           name: database-contract-results
           path: artifacts/database-contract-results
-          if-no-files-found: ignore
+          if-no-files-found: error
 
   container-and-browser:
     name: Production container and browser smoke test
@@ -760,23 +821,77 @@ jobs:
         if: always()
         run: docker rm --force structadoc-ci >/dev/null 2>&1 || true
 
+  # 统一门禁：needs 中的 8 个 CI 任务全部成功，并且下载的测试证据通过完整性、
+  # 动态发现清单与跨任务跳过覆盖校验，才允许合并或进入镜像发布。
+  ci-gate:
+    name: CI gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    needs: [audit-web, build-and-test, format-check, libreoffice-integration, layout-worker, sdk-generation, database-contracts, container-and-browser]
+    if: always()
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7.0.1
+
+      # 某个测试任务失败时对应 artifact 可能不存在；下载步骤不中断后续校验，
+      # 由校验器统一报告缺失证据和 needs 失败原因。
+      - name: Download unit test results
+        continue-on-error: true
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: unit-test-results
+          path: gate-artifacts/unit-test-results
+
+      - name: Download LibreOffice integration results
+        continue-on-error: true
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: libreoffice-integration-results
+          path: gate-artifacts/libreoffice-integration-results
+
+      - name: Download database contract results
+        continue-on-error: true
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: database-contract-results
+          path: gate-artifacts/database-contract-results
+
+      - name: Test CI evidence verifier
+        run: python3 -m unittest discover -s scripts/ci -p 'test_*.py' -v
+
+      - name: Verify required jobs and test evidence
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: >-
+          python3 scripts/ci/verify_ci_evidence.py verify
+          --repo-root .
+          --artifacts-root gate-artifacts
+          --needs-json "$NEEDS_JSON"
+          --repository "$GITHUB_REPOSITORY"
+          --commit "$GITHUB_SHA"
+          --run-id "$GITHUB_RUN_ID"
+          --run-attempt "$GITHUB_RUN_ATTEMPT"
+          --report gate-artifacts/ci-gate-report.json
+
+      - name: Upload CI gate report
+        if: always()
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: ci-gate-report
+          path: gate-artifacts/ci-gate-report.json
+          if-no-files-found: ignore
+
   publish-image:
     name: Publish image to GitHub Container Registry
     runs-on: ubuntu-24.04
     timeout-minutes: 45
-    # Only what already passed everything. The container job builds this same image and runs a
-    # browser flow against it, so an image that reaches the registry is one that started, answered
-    # readiness, and served the workspace. Publishing ahead of that would mean the newest tag is the
-    # least tested thing in the registry.
-    #
-    # The audit is listed for the same reason even though it compiles nothing. It moved out of
-    # `build-and-test` and would otherwise have quietly stopped gating anything, which is the one
-    # way this split could have made the pipeline weaker: an image carrying a high-severity advisory
-    # is exactly what should not acquire a registry tag.
+    # 只有统一门禁通过后才发布。ci-gate 已等待全部 8 个 CI 检查任务（包括容器/浏览器
+    # 冒烟、数据库契约、LibreOffice 集成与依赖审计）并校验测试证据，因此这里只依赖门禁；
+    # 门禁失败时镜像不会获得仓库 tag。
     #
     # The job builds both target platforms itself. An ARM64-only failure stops the release before
     # any manifest is pushed, so there is no separate platform pre-build job.
-    needs: [audit-web, build-and-test, format-check, libreoffice-integration, layout-worker, sdk-generation, database-contracts, container-and-browser]
+    needs: [ci-gate]
     # Publishing is a release-only concern. A version tag produces the names a deployment is pinned
     # to; a push to the default branch runs CI and publishes nothing. A pull request publishes
     # nothing either, and could not in any case, since a fork's token cannot write packages.

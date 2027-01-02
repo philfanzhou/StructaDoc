@@ -33,7 +33,7 @@ target architecture. CI builds both complete images only for a release tag, and 
 waits for that check as well as the existing tests.
 
 
-CI publishes the image to GitHub Container Registry only for a `v*` tag, and only after all eight check jobs pass, so an available tag is one that built, started under the security flags below, answered readiness, and served a browser flow:
+CI publishes the image to GitHub Container Registry only for a `v*` tag, and only after the CI gate passes; the gate requires all eight check jobs and the test evidence checks to pass, so an available tag is one that built, started under the security flags below, answered readiness, and served a browser flow:
 
 ```bash
 docker pull ghcr.io/philfanzhou/structadoc:latest

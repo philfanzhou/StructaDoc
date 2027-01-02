@@ -17,10 +17,25 @@ Eight jobs run independently:
 
 Two more publish, both only for a release tag:
 
-9. **Publish image to GitHub Container Registry** waits for all eight, builds the same Dockerfile for `linux/amd64` and `linux/arm64`, and pushes one multi-platform tag to `ghcr.io`. The multi-platform build runs in this job, so an ARM64-only failure stops the release before a manifest is pushed. A stable `v*` tag publishes the stable release names, a prerelease tag publishes only its exact version, and a push to `main` publishes nothing. See [Published Images](#published-images).
+9. **Publish image to GitHub Container Registry** waits for the CI gate, which waits for all eight and validates their test evidence, then builds the same Dockerfile for `linux/amd64` and `linux/arm64`, and pushes one multi-platform tag to `ghcr.io`. The multi-platform build runs in this job, so an ARM64-only failure stops the release before a manifest is pushed. A stable `v*` tag publishes the stable release names, a prerelease tag publishes only its exact version, and a push to `main` publishes nothing. See [Published Images](#published-images).
 10. **Publish GitHub release** runs for a `v*` tag alone. It waits for the image, then creates either a normal release for a stable tag or a prerelease for a tag with a SemVer prerelease suffix. Its notes are the ones GitHub generates from the pull requests merged since the previous tag, with the `docker pull` line placed above them.
 
 TRX results, Playwright HTML reports, screenshots, failure traces/videos, and container logs are uploaded as Actions artifacts. Temporary administrator credentials exist only in the isolated runner environment and are not repository secrets or production defaults.
+
+## 测试证据校验与 CI gate
+
+八个验证任务之外还有一个汇总门禁任务 `ci-gate`（必需检查上下文名为 `CI gate`）。它以 `if: always()` 等待 `audit-web`、`build-and-test`、`format-check`、`libreoffice-integration`、`layout-worker`、`sdk-generation`、`database-contracts` 和 `container-and-browser`，任一任务结果不是 `success` 即失败。`publish-image` 只依赖 `ci-gate`，因此发布镜像前同样必须通过全部八项验证与测试证据校验。
+
+三个 .NET 测试任务在运行测试后执行 `dotnet test ... --list-tests` 保存动态发现清单 `discovery.txt`，并用 `scripts/ci/verify_ci_evidence.py record-manifest` 写入 `evidence.json`，记录仓库、提交、运行号、运行尝试以及文件 SHA-256；三个测试结果 artifact 的 `if-no-files-found` 已改为 `error`。`ci-gate` 下载 `unit-test-results`、`libreoffice-integration-results` 和 `database-contract-results`，执行校验器自身的反例测试后验证：
+
+- 每个测试项目的 TRX 分片齐全且唯一（测试项目从 `StructaDoc.slnx` 中引用 `xunit.v3` 的项目动态得出），报告非空、XML 可解析、Counters 汇总与测试明细一致，定义与结果一一对应；
+- TRX 中的测试名多重集合必须与该任务自己的 `--list-tests` 清单一致，因此新增测试自动纳入，缺失、重复、同数换对象、未上报的测试或旧提交/旧运行产物都会被拒绝；
+- 测试结果不允许失败；`build-and-test` 中的每条跳过记录（`NotExecuted`）必须在 `libreoffice-integration` 或 `database-contracts` 的通过记录中有同“类名 + 完整用例名”的对应证据。参数化 `Theory` 在专项任务中展开后的每条用例都通过，普通任务的跳过基础名可以对应多条展开用例；专项任务本身不允许任何跳过；
+- 参数化用例按唯一 `testId` 判重，不按显示名判重，避免显示名因长度截断而误判重复。
+
+校验器的反例与回归测试位于 `scripts/ci/test_verify_ci_evidence.py`，由 `ci-gate` 每次运行执行，校验结果写入并上传为 `ci-gate-report` artifact。
+
+分支保护侧的必需检查不属于工作流可修改范围，需由有权限的维护者单独配置。建议将 `CI gate` 加入 `main` 的必需 status check（可与现有的 `LibreOffice legacy format integration` 并存）；配置后，合并前将强制全部八项验证任务和测试证据校验通过。
 
 ## Published Images
 
@@ -36,7 +51,7 @@ Releasing is one push. `git tag -a v0.1.0 && git push origin v0.1.0` produces a 
 
 Both image-building jobs pass `SOURCE_REVISION`, and the container job then asks the running image for it. This is checked rather than assumed because nothing inside the image can derive it: `.dockerignore` excludes `.git`, so the SourceLink the SDK ships finds no repository and stamps nothing. A build argument that quietly stopped being passed would leave every deployment unable to say which commit it is, while every health check still passed.
 
-Publishing waits on all eight check jobs above it, so a tag in the registry is an image whose legacy Office fixtures converted through real LibreOffice, whose layout worker suite passed, whose consumer SDK generated and compiled, and which built, started under the production security flags, answered readiness, and served a browser flow. An image that failed any of that is never pushed, which is what keeps `latest` from being the least tested thing in the registry. The release job waits on publishing in turn, so a release never names an image nobody can pull.
+Publishing waits on the CI gate, which waits on all eight check jobs above it and validates their test evidence, so a tag in the registry is an image whose legacy Office fixtures converted through real LibreOffice, whose layout worker suite passed, whose consumer SDK generated and compiled, and which built, started under the production security flags, answered readiness, and served a browser flow. An image that failed any of that is never pushed, which is what keeps `latest` from being the least tested thing in the registry. The release job waits on publishing in turn, so a release never names an image nobody can pull.
 
 A tag whose run failed that way is not moved onto the fix. A name that has been pushed stays where it is even when it published nothing, and the next tag carries the release instead. A tag that can be repointed is not something a deployment can be pinned to, and the run that failed stays legible as what it was rather than being overwritten by a later attempt.
 
